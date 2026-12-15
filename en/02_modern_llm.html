@@ -1,0 +1,1157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Data, tokenizer, pretraining, SFT and RL the way Llama 3 and Qwen 3 are built, scaled down to a single GPU. A visual guide with diagrams, interactive charts and the math.">
+<link rel="canonical" href="https://phtepic.github.io/llm-kurz/en/02_modern_llm.html">
+<link rel="alternate" hreflang="cs" href="https://phtepic.github.io/llm-kurz/02_moderni_llm.html">
+<link rel="alternate" hreflang="en" href="https://phtepic.github.io/llm-kurz/en/02_modern_llm.html">
+<link rel="alternate" hreflang="x-default" href="https://phtepic.github.io/llm-kurz/02_moderni_llm.html">
+<meta property="og:type" content="article">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="cs_CZ">
+<meta property="og:site_name" content="llm-kurz">
+<meta property="og:title" content="Modern LLM in Miniature">
+<meta property="og:description" content="Data, tokenizer, pretraining, SFT and RL the way Llama 3 and Qwen 3 are built, scaled down to a single GPU. A visual guide with diagrams, interactive charts and the math.">
+<meta property="og:url" content="https://phtepic.github.io/llm-kurz/en/02_modern_llm.html">
+<meta property="og:image" content="https://phtepic.github.io/llm-kurz/og-lekce2-en.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Modern LLM in Miniature: pipeline web → tokenizer → pretraining → SFT → RL (GRPO)">
+<meta name="twitter:card" content="summary_large_image">
+<title>Modern LLM in Miniature</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<script>
+window.MathJax = {
+  tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']] },
+  svg: { fontCache: 'global' },
+  options: { enableMenu: false }
+};
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.js" async></script>
+<style>
+/* Layout: lab-notebook reading column (≈46rem) with a sticky stage index on the left; figures may run wider. */
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --ink: #151a23;
+  --muted: #5a6373;
+  --rule: #dde1e8;
+  --code-bg: #eceff4;
+  --accent: #2753c9;
+  --accent-soft: #e5ecfa;
+  --s1: #257de0;
+  --s2: #f47230;
+  --s3: #00b894;
+  --neutral: #a3abb8;
+  --f-display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --f-body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1116; --surface: #161a22; --ink: #e7eaf0; --muted: #9aa3b2; --rule: #2a303b;
+    --code-bg: #1d222c; --accent: #86a2f4; --accent-soft: #1c2541;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --neutral: #5d6676;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1116; --surface: #161a22; --ink: #e7eaf0; --muted: #9aa3b2; --rule: #2a303b;
+  --code-bg: #1d222c; --accent: #86a2f4; --accent-soft: #1c2541;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --neutral: #5d6676;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: var(--f-body); font-size: 16.5px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.page {
+  max-width: 1120px; margin: 0 auto; padding-block: 2.5rem 5rem;
+  display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 3rem;
+}
+nav.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 1.5rem); align-self: start; font-size: 0.85rem; }
+nav.toc .eyebrow { margin-bottom: 0.75rem; }
+nav.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.15rem; }
+nav.toc a {
+  display: grid; grid-template-columns: 2rem 1fr; padding: 0.3rem 0.5rem; border-radius: 6px;
+  color: var(--muted); text-decoration: none;
+}
+nav.toc a span { font-family: var(--f-mono); font-size: 0.75rem; padding-top: 0.12rem; }
+nav.toc a:hover, nav.toc a:focus-visible { color: var(--ink); background: var(--accent-soft); outline: none; }
+main { min-width: 0; }
+.col { max-width: 46rem; }
+
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; line-height: 1.15; margin: 0; }
+h1 { font-size: clamp(2.2rem, 5vw, 3.4rem); font-weight: 700; letter-spacing: -0.02em; }
+h2 { font-size: 1.85rem; font-weight: 600; letter-spacing: -0.01em; }
+h3 { font-size: 1.2rem; font-weight: 600; margin-top: 2.25rem; }
+p { margin: 0.9rem 0; }
+.eyebrow {
+  font-family: var(--f-mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--accent);
+}
+.lede { font-size: 1.15rem; color: var(--muted); max-width: 40rem; margin-top: 1rem; }
+a { color: var(--accent); }
+code, .mono { font-family: var(--f-mono); font-size: 0.86em; }
+code { background: var(--code-bg); padding: 0.08em 0.35em; border-radius: 4px; }
+strong { font-weight: 600; }
+
+header.hero { display: grid; gap: 0.25rem; margin-bottom: 1.5rem; }
+.hero-top { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem 1rem; flex-wrap: wrap; }
+.lang { display: inline-flex; border: 1px solid var(--rule); border-radius: 999px; overflow: hidden; font-family: var(--f-mono); font-size: 0.75rem; background: var(--surface); }
+.lang a { padding: 0.3rem 0.75rem; color: var(--muted); text-decoration: none; letter-spacing: 0.06em; }
+.lang a[aria-current] { background: var(--accent); color: var(--surface); }
+.lang a:not([aria-current]):hover, .lang a:not([aria-current]):focus-visible { background: var(--accent-soft); color: var(--ink); outline: none; }
+.facts { display: flex; flex-wrap: wrap; gap: 0.5rem 1.75rem; margin: 1.5rem 0 0; padding: 0; list-style: none; }
+.facts li { display: grid; }
+.facts b { font-family: var(--f-display); font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.facts span { font-size: 0.8rem; color: var(--muted); }
+
+section { padding-top: 3.5rem; margin-top: 3.5rem; border-top: 1px solid var(--rule); scroll-margin-top: 1rem; }
+section > .eyebrow { margin-bottom: 0.5rem; }
+
+figure { margin: 1.75rem 0; }
+figure .frame {
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 1rem;
+  overflow-x: auto;
+}
+figcaption { font-size: 0.86rem; color: var(--muted); margin-top: 0.6rem; max-width: 46rem; }
+svg { display: block; max-width: 100%; height: auto; }
+.wide svg { min-width: 640px; }
+
+/* math */
+.math { overflow-x: auto; overflow-y: hidden; padding: 0.35rem 0; margin: 1rem 0; }
+mjx-container[display="true"] { margin: 0.4rem 0 !important; }
+
+/* tables */
+.tbl { overflow-x: auto; margin: 1.25rem 0; }
+table { border-collapse: collapse; font-size: 0.9rem; width: 100%; }
+th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+td.num { font-variant-numeric: tabular-nums; text-align: right; font-family: var(--f-mono); font-size: 0.85rem; }
+td em { color: var(--accent); font-style: normal; font-weight: 600; }
+
+/* note */
+.note { border-left: 3px solid var(--accent); padding: 0.2rem 0 0.2rem 1rem; margin: 1.25rem 0; color: var(--ink); }
+.note p { margin: 0.4rem 0; }
+
+/* diagrams */
+.d-box { fill: var(--surface); stroke: var(--ink); stroke-width: 1.25; }
+.d-box.soft { fill: var(--accent-soft); stroke: var(--accent); }
+.d-frame { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 5 4; }
+.d-line { stroke: var(--ink); stroke-width: 1.5; fill: none; }
+.d-line.accent { stroke: var(--accent); }
+.d-line.dash { stroke-dasharray: 4 4; stroke: var(--muted); }
+.d-arrowhead { fill: var(--ink); }
+.d-arrowhead.accent { fill: var(--accent); }
+.d-t { fill: var(--ink); font-family: var(--f-body); font-size: 13px; }
+.d-t.b { font-family: var(--f-display); font-weight: 600; font-size: 15px; }
+.d-t.m { fill: var(--muted); font-size: 12px; }
+.d-t.mono { font-family: var(--f-mono); font-size: 11.5px; }
+.d-t.acc { fill: var(--accent); }
+.d-plus { fill: var(--surface); stroke: var(--ink); stroke-width: 1.5; }
+
+/* charts */
+.chart { position: relative; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.35rem 1.1rem; font-size: 0.82rem; color: var(--muted); margin-bottom: 0.5rem; }
+.legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 0.4rem; }
+.plot text { fill: var(--muted); font-family: var(--f-body); font-size: 11.5px; }
+.plot .lbl { fill: var(--ink); font-size: 12px; }
+.plot .grid { stroke: var(--rule); stroke-width: 1; }
+.plot .axis { stroke: var(--muted); stroke-width: 1; }
+.plot .ref { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 4; }
+.plot .cross { stroke: var(--muted); stroke-width: 1; }
+.plot .band { fill: var(--accent-soft); }
+.tip {
+  position: absolute; pointer-events: none; z-index: 2; background: var(--surface); color: var(--ink);
+  border: 1px solid var(--rule); border-radius: 8px; padding: 0.45rem 0.6rem; font-size: 0.8rem; line-height: 1.45;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.12); white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.tip i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 0.35rem; }
+.tip b { font-weight: 600; }
+
+/* controls */
+.controls { display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem; align-items: center; margin-bottom: 0.85rem; font-size: 0.88rem; }
+.controls label { display: flex; align-items: center; gap: 0.5rem; color: var(--muted); }
+.controls output { font-family: var(--f-mono); color: var(--ink); min-width: 2.6rem; font-variant-numeric: tabular-nums; }
+input[type="range"] { accent-color: var(--accent); width: 140px; }
+button {
+  font: inherit; font-size: 0.85rem; padding: 0.35rem 0.8rem; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--accent); background: var(--accent-soft); color: var(--ink);
+}
+button:hover { background: var(--accent); color: var(--surface); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.readout { font-size: 0.88rem; color: var(--muted); margin-top: 0.6rem; }
+.readout b { color: var(--ink); font-family: var(--f-mono); font-weight: 500; }
+
+/* token chips */
+.chips { display: flex; flex-wrap: wrap; gap: 3px; font-family: var(--f-mono); font-size: 0.8rem; }
+.chips span {
+  padding: 0.15rem 0.35rem; border-radius: 4px; background: var(--accent-soft); border: 1px solid transparent; white-space: pre;
+}
+.chips span.byte { background: transparent; border-color: var(--s2); color: var(--muted); }
+.chips span.mask { background: var(--code-bg); color: var(--muted); text-decoration: line-through; text-decoration-color: var(--neutral); }
+.chips span.special { background: transparent; border-color: var(--accent); color: var(--accent); }
+.chips span.eot { background: var(--accent); color: var(--surface); }
+.bpe-out { display: grid; gap: 0.6rem; }
+.merges { font-family: var(--f-mono); font-size: 0.8rem; color: var(--muted); min-height: 1.4em; }
+.merges b { color: var(--ink); font-weight: 500; }
+
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
+.two > * { min-width: 0; }
+
+pre.code {
+  background: var(--code-bg); border-radius: 8px; padding: 0.9rem 1rem; overflow-x: auto;
+  font-family: var(--f-mono); font-size: 0.8rem; line-height: 1.55; margin: 1rem 0;
+}
+footer { margin-top: 2.5rem; font-size: 0.85rem; color: var(--muted); }
+.cta { margin-top: 3.5rem; padding: 1.5rem 1.5rem 1.6rem; border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 12px; }
+.cta h3 { margin-top: 0; }
+.cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1rem; }
+.btn {
+  display: inline-block; padding: 0.65rem 1.15rem; border-radius: 8px; text-decoration: none; font-weight: 600;
+  background: var(--accent); color: var(--surface); border: 1px solid var(--accent);
+}
+.btn.ghost { background: transparent; color: var(--accent); }
+.btn:hover, .btn:focus-visible { filter: brightness(1.1); outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 860px) {
+  .page { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  nav.toc { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+html { scroll-behavior: smooth; }
+</style>
+
+</head>
+<body>
+<div class="page">
+<nav class="toc" aria-label="Contents">
+  <div class="eyebrow">Lesson 2</div>
+  <ol>
+    <li><a href="#data"><span>1</span>Data</a></li>
+    <li><a href="#tokenizer"><span>2</span>Tokenizer</a></li>
+    <li><a href="#architektura"><span>3</span>Architecture</a></li>
+    <li><a href="#generovani"><span>3.6</span>Generation</a></li>
+    <li><a href="#pretrain"><span>4</span>Pretraining</a></li>
+    <li><a href="#sft"><span>5</span>SFT</a></li>
+    <li><a href="#rl"><span>6</span>RL (GRPO)</a></li>
+    <li><a href="#dal"><span>7</span>What next</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="hero">
+  <div class="hero-top">
+    <div class="eyebrow">llm-kurz · lesson 2 · 02_moderni_llm.ipynb</div>
+    <nav class="lang" aria-label="Jazyk / Language"><a href="https://phtepic.github.io/llm-kurz/02_moderni_llm.html" lang="cs" hreflang="cs">CS</a><a aria-current="page" lang="en">EN</a></nav>
+  </div>
+  <h1>Modern LLM in Miniature</h1>
+  <p class="lede">The full journey of a current open-weight model, the way Llama 3, Qwen 3 or DeepSeek-R1 are built, scaled down to a single T4 GPU. This page walks through the notebook section by section: what is computed, why, and what it looks like in numbers.</p>
+  <ul class="facts">
+    <li><b>15.74 M</b><span>parameters</span></li>
+    <li><b>512</b><span>tokens of context</span></li>
+    <li><b>8,192</b><span>vocabulary tokens</span></li>
+    <li><b>82 M</b><span>pretraining tokens</span></li>
+    <li><b>40–50 min</b><span>on a T4</span></li>
+  </ul>
+</header>
+
+<figure class="wide">
+  <div class="frame">
+  <svg viewBox="0 0 940 150" role="img" aria-label="Pipeline: web, tokenizer, pretraining, SFT, RL. Each stage passes its result to the next.">
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="d-arrowhead accent"/></marker>
+      <marker id="ahk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="d-arrowhead"/></marker>
+    </defs>
+    <g>
+      <rect class="d-box" x="10" y="28" width="150" height="64" rx="8"/>
+      <text class="d-t b" x="85" y="55" text-anchor="middle">Web</text>
+      <text class="d-t m" x="85" y="75" text-anchor="middle">FineWeb-2 · Czech</text>
+      <text class="d-t m" x="85" y="122" text-anchor="middle">300 M characters</text>
+
+      <rect class="d-box" x="205" y="28" width="150" height="64" rx="8"/>
+      <text class="d-t b" x="280" y="55" text-anchor="middle">Tokenizer</text>
+      <text class="d-t m" x="280" y="75" text-anchor="middle">byte-level BPE</text>
+      <text class="d-t m" x="280" y="122" text-anchor="middle">vocabulary 8,192</text>
+
+      <rect class="d-box soft" x="400" y="28" width="150" height="64" rx="8"/>
+      <text class="d-t b" x="475" y="55" text-anchor="middle">Pretraining</text>
+      <text class="d-t m" x="475" y="75" text-anchor="middle">Muon + WSD</text>
+      <text class="d-t acc" x="475" y="122" text-anchor="middle">“continue the text”</text>
+
+      <rect class="d-box soft" x="595" y="28" width="150" height="64" rx="8"/>
+      <text class="d-t b" x="670" y="55" text-anchor="middle">SFT</text>
+      <text class="d-t m" x="670" y="75" text-anchor="middle">masked prompt</text>
+      <text class="d-t acc" x="670" y="122" text-anchor="middle">“follow instructions”</text>
+
+      <rect class="d-box soft" x="790" y="28" width="140" height="64" rx="8"/>
+      <text class="d-t b" x="860" y="55" text-anchor="middle">RL · GRPO</text>
+      <text class="d-t m" x="860" y="75" text-anchor="middle">verifiable reward</text>
+      <text class="d-t acc" x="860" y="122" text-anchor="middle">“maximize reward”</text>
+
+      <line class="d-line accent" x1="160" y1="60" x2="203" y2="60" marker-end="url(#ah)"/>
+      <line class="d-line accent" x1="355" y1="60" x2="398" y2="60" marker-end="url(#ah)"/>
+      <line class="d-line accent" x1="550" y1="60" x2="593" y2="60" marker-end="url(#ah)"/>
+      <line class="d-line accent" x1="745" y1="60" x2="788" y2="60" marker-end="url(#ah)"/>
+      <text class="d-t mono" x="182" y="20" text-anchor="middle">text</text>
+      <text class="d-t mono" x="377" y="20" text-anchor="middle">tokens</text>
+      <text class="d-t mono" x="572" y="20" text-anchor="middle">base.pt</text>
+      <text class="d-t mono" x="767" y="20" text-anchor="middle">sft.pt</text>
+    </g>
+  </svg>
+  </div>
+  <figcaption>The five stages of the notebook. The shaded stages train the model; each one starts from the weights of the previous one and changes only the objective. The end result is <code>rl.pt</code>.</figcaption>
+</figure>
+
+<div class="col">
+<div class="note">
+  <p><strong>A note on language:</strong> the model is trained on Czech web text, and the notebook's comments and explanations are in Czech. The code, the math and everything on this page work the same for any language; the notebook also has an English mode (<code>LANG = "en"</code>, trained on TinyStories).</p>
+</div>
+<p>Compared with lesson 1, almost everything changes except the core: it is still a causal Transformer predicting the next token. The table shows exactly what was swapped and who uses it today.</p>
+<div class="tbl"><table>
+  <thead><tr><th>Component</th><th>Lesson 1 (GPT-2)</th><th>Lesson 2</th><th>Who uses it</th></tr></thead>
+  <tbody>
+    <tr><td>Data</td><td>Shakespeare, 1 MB</td><td><em>FineWeb-2</em> Czech</td><td>most open models</td></tr>
+    <tr><td>Tokenizer</td><td>characters (65)</td><td><em>byte-level BPE</em> (8k)</td><td>everyone</td></tr>
+    <tr><td>Normalization</td><td>LayerNorm</td><td><em>RMSNorm</em></td><td>Llama, Qwen, DeepSeek</td></tr>
+    <tr><td>Positions</td><td>learned table</td><td><em>RoPE</em></td><td>practically everyone</td></tr>
+    <tr><td>Attention</td><td>multi-head</td><td><em>GQA + QK-norm</em></td><td>Llama 3, Qwen 3, Gemma 3</td></tr>
+    <tr><td>MLP</td><td>GELU</td><td><em>SwiGLU</em> (optionally MoE)</td><td>Llama, Qwen, DeepSeek V3</td></tr>
+    <tr><td>Optimizer</td><td>AdamW + cosine</td><td><em>Muon + WSD</em></td><td>Kimi K2, MiniCPM</td></tr>
+    <tr><td>Inference</td><td>recompute everything</td><td><em>KV cache + top-p</em></td><td>everyone</td></tr>
+    <tr><td>Post-training</td><td>none</td><td><em>SFT + GRPO</em></td><td>DeepSeek-R1, Qwen 3</td></tr>
+  </tbody>
+</table></div>
+</div>
+
+<!-- ============================ DATA ============================ -->
+<section id="data">
+<div class="col">
+  <div class="eyebrow">Section 1 · Data</div>
+  <h2>Data: the filtered Czech web</h2>
+  <p>Modern pretraining is mostly about data: deduplication, quality filtering, language identification, source mixing. <strong>FineWeb-2</strong> has all of that done for over 1,000 languages, and its Czech part (<code>ces_Latn</code>) holds tens of billions of tokens. The notebook uses <em>streaming</em>, so it downloads only what it actually reads.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Purpose</th><th>Source</th><th class="num">Size</th></tr></thead>
+    <tbody>
+      <tr><td>pretraining</td><td>train split, first documents</td><td class="num">300 M characters</td></tr>
+      <tr><td>tokenizer training</td><td>start of the pretraining data</td><td class="num">60 M characters</td></tr>
+      <tr><td>SFT</td><td>train split, further documents; first sentences of each (≤ 300 characters)</td><td class="num">20,000 documents</td></tr>
+      <tr><td>validation</td><td>test split</td><td class="num">3 M characters</td></tr>
+      <tr><td>eval + RL prompts</td><td>test split, first sentences of documents</td><td class="num">100 + 2,000</td></tr>
+    </tbody>
+  </table></div>
+  <p>SFT and RL use documents the model never saw during pretraining. Otherwise you couldn't tell whether post-training teaches the task or the model just recalls the text.</p>
+</div>
+</section>
+
+<!-- ============================ TOKENIZER ============================ -->
+<section id="tokenizer">
+<div class="col">
+  <div class="eyebrow">Section 2 · Tokenizer</div>
+  <h2>Byte-level BPE</h2>
+  <p>BPE starts with an alphabet of 256 bytes and repeatedly merges the most frequent adjacent pair into a new token until the vocabulary has \(V = 8192\) entries. At each step:</p>
+  <div class="math">\[(a, b)^\ast = \arg\max_{(a,b)} \; \mathrm{count}(a\,b), \qquad \text{new token } ab, \qquad V \leftarrow V + 1\]</div>
+  <p>Before merging, a regex splits the text into words, numbers and punctuation, so tokens never cross word boundaries. Try it on a tiny corpus. For readability we start from letters here, not bytes.</p>
+</div>
+
+<figure>
+  <div class="frame">
+    <div class="controls">
+      <button type="button" id="bpe-step">Next merge</button>
+      <button type="button" id="bpe-run">Five merges</button>
+      <button type="button" id="bpe-reset">Start over</button>
+    </div>
+    <div class="bpe-out">
+      <div class="chips" id="bpe-corpus" aria-live="polite"></div>
+      <div class="merges" id="bpe-merges"></div>
+    </div>
+    <div class="readout" id="bpe-readout"></div>
+  </div>
+  <figcaption>A real BPE run on the corpus “low lower lowest new newer newest wide wider widest” (the classic example from Sennrich et al.). BPE knows nothing about morphology: it merges whatever is frequent, sometimes a root (<em>wide</em>), sometimes an ending (<em>st</em>), sometimes a pair across a morpheme boundary (<em>we</em>). The same dynamics on 60 M characters produce a vocabulary of syllables and whole words.</figcaption>
+</figure>
+
+<div class="col">
+  <h3>Why a custom tokenizer: GPT-2 and Czech</h3>
+  <p>The GPT-2 tokenizer was trained on English. Every Czech letter with a diacritic takes two bytes in UTF-8 and GPT-2 has almost no merges for them, so it returns them byte by byte. Here is the real <code>tiktoken</code> output for the Czech pangram “Příliš žluťoučký kůň úpěl ďábelské ódy.” (roughly “Too yellow a horse moaned devilish odes.”):</p>
+</div>
+<figure>
+  <div class="frame">
+    <div class="chips" id="gpt2-chips"></div>
+  </div>
+  <figcaption>39 characters → <strong>38 tokens</strong> (1.03 characters per token). Orange-bordered chips are single bytes that are not a whole character. The English sentence “Once upon a time, a little girl named Lily found a shiny red ball in the garden.” gives 80 characters → 19 tokens (4.2 characters per token).</figcaption>
+</figure>
+<div class="col">
+  <p>Four times more tokens means four times more expensive training and inference and a four times shorter effective context. That is why multilingual models have vocabularies of 128k to 256k tokens, and why the notebook trains its tokenizer on Czech data. The cell after tokenizer training prints how many characters per token ours achieves.</p>
+  <p>Special tokens: <code>&lt;|endoftext|&gt;</code> separates documents, <code>&lt;|user|&gt;</code> and <code>&lt;|assistant|&gt;</code> form the chat template used in SFT.</p>
+</div>
+</section>
+
+<!-- ============================ ARCHITECTURE ============================ -->
+<section id="architektura">
+<div class="col">
+  <div class="eyebrow">Section 3 · Architecture</div>
+  <h2>A Transformer à la Qwen 3</h2>
+  <p>The model is a stack of eight identical blocks on top of a <em>residual stream</em>: a vector of dimension \(C = 384\) for every position. Each block adds something to the stream, first attention (communication between positions), then the FFN (computation within a position). Normalization comes <em>before</em> each branch (pre-norm), so the stream itself stays untouched and gradients flow through it directly.</p>
+  <div class="math">\[x \leftarrow x + \mathrm{Attn}\big(\mathrm{RMSNorm}(x)\big), \qquad x \leftarrow x + \mathrm{FFN}\big(\mathrm{RMSNorm}(x)\big)\]</div>
+</div>
+
+<figure>
+  <div class="frame">
+  <svg viewBox="0 0 600 690" role="img" aria-label="Model diagram: embedding, eight blocks with RMSNorm, attention and SwiGLU on the residual stream, final RMSNorm and an lm_head tied to the embedding.">
+    <defs>
+      <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="d-arrowhead"/></marker>
+      <marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="d-arrowhead accent"/></marker>
+    </defs>
+    <text class="d-t mono" x="150" y="20" text-anchor="middle">tokens (B, T)</text>
+    <line class="d-line" x1="150" y1="26" x2="150" y2="44" marker-end="url(#ah2)"/>
+    <rect class="d-box" x="60" y="46" width="180" height="42" rx="6"/>
+    <text class="d-t b" x="150" y="66" text-anchor="middle">Embedding</text>
+    <text class="d-t m mono" x="150" y="81" text-anchor="middle">8192 × 384</text>
+
+    <rect class="d-frame" x="30" y="112" width="525" height="388" rx="10"/>
+    <text class="d-t b" x="540" y="134" text-anchor="end">× 8 blocks</text>
+
+    <line class="d-line accent" x1="150" y1="88" x2="150" y2="517" style="stroke-width:3"/>
+    <text class="d-t acc" x="140" y="240" text-anchor="end">residual</text>
+    <text class="d-t acc" x="140" y="256" text-anchor="end">stream</text>
+    <text class="d-t acc mono" x="140" y="272" text-anchor="end">(B, T, 384)</text>
+
+    <polyline class="d-line" points="150,152 228,152" marker-end="url(#ah2)"/>
+    <rect class="d-box" x="230" y="134" width="130" height="36" rx="6"/>
+    <text class="d-t" x="295" y="157" text-anchor="middle">RMSNorm</text>
+    <line class="d-line" x1="295" y1="170" x2="295" y2="186" marker-end="url(#ah2)"/>
+    <rect class="d-box" x="230" y="188" width="310" height="116" rx="6"/>
+    <text class="d-t b" x="246" y="210">Attention (GQA)</text>
+    <text class="d-t mono" x="246" y="232">Q: 6 heads · K, V: 2 heads · d = 64</text>
+    <text class="d-t mono" x="246" y="250">QK-norm → RoPE on q, k</text>
+    <text class="d-t mono" x="246" y="268">softmax(qkᵀ/√64 + mask)·v</text>
+    <text class="d-t mono" x="246" y="286">o_proj 384 → 384</text>
+    <polyline class="d-line" points="295,304 295,322 164,322" marker-end="url(#ah2)"/>
+    <circle class="d-plus" cx="150" cy="322" r="12"/>
+    <text class="d-t b" x="150" y="327.5" text-anchor="middle">+</text>
+
+    <polyline class="d-line" points="150,362 228,362" marker-end="url(#ah2)"/>
+    <rect class="d-box" x="230" y="344" width="130" height="36" rx="6"/>
+    <text class="d-t" x="295" y="367" text-anchor="middle">RMSNorm</text>
+    <line class="d-line" x1="295" y1="380" x2="295" y2="396" marker-end="url(#ah2)"/>
+    <rect class="d-box" x="230" y="398" width="310" height="70" rx="6"/>
+    <text class="d-t b" x="246" y="420">SwiGLU</text>
+    <text class="d-t mono" x="246" y="440">down(SiLU(gate·x) ⊙ up·x)</text>
+    <text class="d-t mono" x="246" y="458">384 → 1024 → 384</text>
+    <polyline class="d-line" points="295,468 295,482 164,482" marker-end="url(#ah2)"/>
+    <circle class="d-plus" cx="150" cy="482" r="12"/>
+    <text class="d-t b" x="150" y="487.5" text-anchor="middle">+</text>
+
+    <rect class="d-box" x="60" y="519" width="180" height="36" rx="6"/>
+    <text class="d-t" x="150" y="542" text-anchor="middle">RMSNorm</text>
+    <line class="d-line" x1="150" y1="555" x2="150" y2="571" marker-end="url(#ah2)"/>
+    <rect class="d-box" x="60" y="573" width="180" height="42" rx="6"/>
+    <text class="d-t b" x="150" y="593" text-anchor="middle">lm_head</text>
+    <text class="d-t m mono" x="150" y="608" text-anchor="middle">384 → 8192</text>
+    <line class="d-line" x1="150" y1="615" x2="150" y2="639" marker-end="url(#ah2)"/>
+    <text class="d-t mono" x="150" y="657" text-anchor="middle">softmax → p(next token)</text>
+
+    <path class="d-line dash" d="M240,67 H572 V594 H242" marker-end="url(#ah2)"/>
+    <text class="d-t m" x="586" y="340" text-anchor="middle" transform="rotate(90 586 340)">tied weights (lm_head = Embeddingᵀ)</text>
+  </svg>
+  </div>
+  <figcaption>The whole model. The branches read a normalized copy of the stream and add their result back (⊕). Dashed arrow: the output layer uses the transposed embedding matrix, so its 3.1 M parameters are not counted twice. The weight names match the code and map 1:1 onto Hugging Face <code>Qwen3ForCausalLM</code>.</figcaption>
+</figure>
+
+<figure>
+  <div class="frame">
+    <div class="chart" id="ch-params"></div>
+  </div>
+  <figcaption>Where the parameters are (computed exactly from <code>Config</code>, 15,736,192 in total). SwiGLU holds three fifths. In large models the embedding share is small; here it is a fifth, which is why weight tying pays off.</figcaption>
+</figure>
+
+<div class="col">
+  <p>At initialization the logits are almost zero, so the output is nearly uniform and the initial loss must come out at \(\ln V = \ln 8192 \approx 9.01\). It is the first sanity check the notebook prints. Initialization follows GPT-2: \(\mathcal N(0, 0.02^2)\), and \(0.02/\sqrt{2L}\) for the projections that write into the stream (<code>o_proj</code>, <code>down</code>). The stream is a sum of \(2L\) contributions, so this keeps its variance from growing with depth.</p>
+
+  <h3>RMSNorm</h3>
+  <p>LayerNorm subtracts the mean and divides by the standard deviation. RMSNorm drops the centering and the bias:</p>
+  <div class="math">\[\mathrm{RMSNorm}(x) = \frac{x}{\sqrt{\tfrac{1}{d}\sum_{i=1}^{d} x_i^2 + \epsilon}} \odot \gamma\]</div>
+  <p>It works just as well and is cheaper. It is computed in float32 even under mixed precision, because a sum of squares easily overflows in fp16 (the fp16 maximum is 65,504).</p>
+
+  <h3>RoPE: position as rotation</h3>
+  <p>Instead of adding a learned position vector, q and k are <em>rotated</em>. The head dimension \(d = 64\) is split into 32 pairs; pair \(i\) at position \(m\) is rotated by the angle \(m\theta_i\):</p>
+  <div class="math">\[\theta_i = 10000^{-2i/d}, \qquad R_{m\theta} = \begin{pmatrix}\cos m\theta & -\sin m\theta\\ \sin m\theta & \cos m\theta\end{pmatrix}\]</div>
+  <p>Rotations form a group, \(R_a^\top R_b = R_{b-a}\), so the attention score depends only on the distance:</p>
+  <div class="math">\[\langle R_{m\theta}\,q,\; R_{n\theta}\,k\rangle = q^\top R_{m\theta}^\top R_{n\theta}\,k = q^\top R_{(n-m)\theta}\,k\]</div>
+  <p>Shift both positions by the same amount and the score does not change:</p>
+</div>
+
+<figure>
+  <div class="frame">
+    <div class="controls">
+      <label for="rope-m">q position, m <input type="range" id="rope-m" min="0" max="40" value="3"><output id="rope-m-o">3</output></label>
+      <label for="rope-n">k position, n <input type="range" id="rope-n" min="0" max="40" value="7"><output id="rope-n-o">7</output></label>
+      <button type="button" id="rope-shift">Shift both by +5</button>
+    </div>
+    <div class="two">
+      <svg viewBox="0 0 300 300" id="rope-svg" role="img" aria-label="Vectors q and k rotated by their positions; the angle between them depends only on n minus m."></svg>
+      <div class="readout" id="rope-readout" style="align-self:center"></div>
+    </div>
+  </div>
+  <figcaption>One pair of dimensions with \(\theta = 0.25\) rad. Blue is q rotated by \(m\theta\), orange is k rotated by \(n\theta\). The score is their dot product and changes only with \(n - m\).</figcaption>
+</figure>
+
+<figure>
+  <div class="frame">
+    <div class="chart" id="ch-rope"></div>
+  </div>
+  <figcaption>Wavelength \(2\pi/\theta_i\) of all 32 pairs (log axis). Fast pairs distinguish neighbouring tokens, slow pairs carry coarse position. Pairs 16–31 never complete a full turn within the 512-token context. Context extension (NTK, YaRN) changes exactly these frequencies.</figcaption>
+</figure>
+
+<div class="col">
+  <h3>Attention: GQA, QK-norm and the KV cache</h3>
+  <p>Causal attention of one head, where \(M\) is \(-\infty\) above the diagonal:</p>
+  <div class="math">\[\mathrm{Attn}(Q,K,V) = \mathrm{softmax}\!\Big(\frac{QK^\top}{\sqrt{d}} + M\Big)V\]</div>
+  <p>During generation the keys and values of past tokens do not change, so they can be stored (<strong>KV cache</strong>) and each step only computes the new token. Work per token drops from \(O(T^2)\) to \(O(T)\). The price is memory:</p>
+  <div class="math">\[\text{KV cache} = 2 \cdot L \cdot n_\text{kv} \cdot d_\text{head} \cdot T = 2 \cdot 8 \cdot 2 \cdot 64 \cdot 512 = 1\,048\,576 \text{ numbers} \approx 2\ \text{MiB (fp16)}\]</div>
+  <p>For large models with long contexts this is the main consumer of inference memory. <strong>GQA</strong> shrinks it by letting several query heads share one key/value head:</p>
+</div>
+
+<figure class="wide">
+  <div class="frame">
+    <svg viewBox="0 0 900 210" id="gqa-svg" role="img" aria-label="MHA, GQA and MQA compared: six query heads share six, two or one key/value head."></svg>
+  </div>
+  <figcaption>Six query heads in each panel. MHA gives every head its own K, V; MQA uses a single shared one. The notebook uses GQA with two KV heads: the cache is three times smaller than with MHA at almost the same quality. DeepSeek goes further with MLA, which compresses K and V into a latent vector.</figcaption>
+</figure>
+
+<div class="col">
+  <p><strong>QK-norm</strong> applies RMSNorm to q and k of every head before RoPE. The dot product \(q^\top k\) is then bounded by the norms, attention logits cannot grow without limit, and a common cause of divergence at high learning rates disappears. Qwen 3, Gemma 3 and OLMo 2 use it.</p>
+
+  <h3>SwiGLU and Mixture of Experts</h3>
+  <div class="math">\[\mathrm{FFN}(x) = W_\text{down}\big(\mathrm{SiLU}(W_\text{gate}\,x) \odot W_\text{up}\,x\big), \qquad \mathrm{SiLU}(z) = z\,\sigma(z)\]</div>
+  <p>One branch acts as a learned gate for the other. There are three matrices instead of two, so the hidden dimension is \(\approx \tfrac{8}{3}C\) (1024 here) instead of \(4C\): the parameter count stays the same as for a GELU MLP.</p>
+  <p><strong>MoE</strong> (off in the notebook, <code>n_experts=0</code>) replaces the FFN with \(E\) experts, and a router picks the top-\(k\) for each token. There are \(E\) times more parameters, but compute per token grows only \(k\) times; DeepSeek V3 has 671 B parameters and activates 37 B per token. To keep the router from sending everything to a few experts, a load-balancing loss is added:</p>
+  <div class="math">\[\mathcal L_\text{aux} = E\sum_{e=1}^{E} f_e\,P_e\]</div>
+  <p>where \(f_e\) is the fraction of tokens assigned to expert \(e\) and \(P_e\) the average probability the router gives it. The minimum is at a uniform distribution.</p>
+</div>
+</section>
+
+<!-- ============================ GENERATION ============================ -->
+<section id="generovani">
+<div class="col">
+  <div class="eyebrow">Section 3.6 · Generation</div>
+  <h2>Temperature and top-p</h2>
+  <p>The model returns logits \(z_j\). Temperature \(\tau\) scales them before the softmax, \(p_j = e^{z_j/\tau} / \sum_k e^{z_k/\tau}\): a lower \(\tau\) sharpens the distribution, a higher one flattens it. <strong>Top-p</strong> (nucleus sampling) then sorts tokens by probability and keeps the smallest set whose cumulative probability reaches \(p\):</p>
+  <div class="math">\[S_p = \{\,j_1, \dots, j_k\,\}, \quad k = \min\Big\{k : \sum_{r=1}^{k} p_{j_r} \ge p\Big\}, \qquad \tilde p_j = \frac{p_j\,[j \in S_p]}{\sum_{r \in S_p} p_r}\]</div>
+  <p>Unlike top-k, the size of the set adapts: when the model is confident only a few tokens remain, when it hesitates the set grows.</p>
+</div>
+<figure>
+  <div class="frame">
+    <div class="controls">
+      <label for="tp-t">temperature τ <input type="range" id="tp-t" min="0.2" max="2" step="0.05" value="0.7"><output id="tp-t-o">0.70</output></label>
+      <label for="tp-p">top-p <input type="range" id="tp-p" min="0.3" max="1" step="0.01" value="0.95"><output id="tp-p-o">0.95</output></label>
+    </div>
+    <div class="chart" id="ch-topp"></div>
+    <div class="readout" id="tp-readout"></div>
+  </div>
+  <figcaption>Illustrative logits for continuing “Prague is…” (made-up numbers, not model output). Blue bars are in the nucleus and only they are sampled. The defaults τ = 0.7 and p = 0.95 are the values the notebook evaluates with.</figcaption>
+</figure>
+</section>
+
+<!-- ============================ PRETRAIN ============================ -->
+<section id="pretrain">
+<div class="col">
+  <div class="eyebrow">Section 4 · Pretraining</div>
+  <h2>Muon, WSD and a single epoch</h2>
+  <p>The objective is the same as in lesson 1, next-token prediction:</p>
+  <div class="math">\[\mathcal L(\theta) = -\frac{1}{T}\sum_{t=1}^{T} \log p_\theta(x_{t+1} \mid x_{\le t})\]</div>
+
+  <h3>Muon: an orthogonalized update</h3>
+  <p>Adam scales every gradient element separately. <strong>Muon</strong> treats a weight matrix as a whole: it replaces the momentum update \(G = U\Sigma V^\top\) with its orthogonalization, setting all singular values to 1. This is steepest descent with respect to the spectral norm:</p>
+  <div class="math">\[UV^\top = \arg\max_{\|O\|_2 \le 1} \langle G, O\rangle_F, \qquad W \leftarrow W - \eta\, UV^\top\]</div>
+  <p>Gradients in transformers tend to have a few dominant directions. Orthogonalization amplifies the rarer ones too, so more directions are learned at once. SVD is expensive, so \(UV^\top\) is approximated by a <strong>Newton–Schulz iteration</strong>. After normalizing \(X_0 = G/\|G\|_F\) (which makes every \(\sigma \le 1\)):</p>
+  <div class="math">\[X_{k+1} = aX_k + b\,(X_kX_k^\top)X_k + c\,(X_kX_k^\top)^2X_k\]</div>
+  <p>The singular vectors stay put; only the singular values change: \(\sigma \mapsto a\sigma + b\sigma^3 + c\sigma^5\), with \((a,b,c) = (3.4445,\ -4.7750,\ 2.0315)\). The chart shows what five steps do:</p>
+</div>
+<figure>
+  <div class="frame">
+    <div class="chart" id="ch-ns"></div>
+  </div>
+  <figcaption>A singular value after 1, 2 and 5 iteration steps (log x axis). The coefficients are tuned for speed, not precision: after five steps every \(\sigma \ge 0.01\) lands in the band 0.68–1.13. That is enough, because what matters is the direction of the update, not an exactly orthogonal matrix.</figcaption>
+</figure>
+<div class="col">
+  <p>In the notebook Muon is applied only to the 2D matrices inside the blocks (12.58 M parameters). The embedding and all norms (3.15 M) stay with AdamW. Moonshot trained the 1 T-parameter Kimi K2 this way.</p>
+
+  <h3>WSD: warmup, stable, decay</h3>
+  <div class="math">\[\eta(t) = \eta_\text{max} \cdot \begin{cases} (t+1)/200 & t \lt 200 \\ 1 & 200 \le t \lt 4000 \\ (5000 - t)/1000 & t \ge 4000 \end{cases}\]</div>
+  <p>Unlike a cosine schedule, you don't need to know the training length in advance: from the stable phase you can branch off at any time, run a short decay and have a finished model, or keep training. The loss typically drops markedly during the decay phase; look for that kink in the notebook's validation loss chart.</p>
+</div>
+<figure>
+  <div class="frame">
+    <div class="chart" id="ch-wsd"></div>
+  </div>
+  <figcaption>The learning-rate multiplier for <code>MAX_ITERS = 5000</code>, <code>WARMUP = 200</code>, <code>DECAY_FRAC = 0.2</code>, with cosine and the same warmup for comparison. WSD holds the full learning rate 3,800 steps longer.</figcaption>
+</figure>
+<div class="col">
+  <h3>How much data and compute</h3>
+  <p>One step is \(32 \times 512 = 16\,384\) tokens, \(5000 \times 16\,384 \approx 82\ \text{M}\) tokens in total. That is roughly one epoch of the data (the notebook prints the exact fraction). The model sees each token about once and, unlike in lesson 1, does not overfit. Modern pretraining stays under 1–4 epochs, because good data is scarcer than compute.</p>
+  <p>We estimate compute as \(6N\) FLOPs per token for the forward and backward pass, plus attention:</p>
+  <div class="math">\[C \approx (6N + 12\,L\,C_\text{emb}\,T)\cdot D = (94.4 + 18.9)\ \text{MFLOP} \times 82\ \text{M} \approx 9.3 \times 10^{15}\ \text{FLOP}\]</div>
+  <p>By Chinchilla, compute-optimal training for 15.7 M parameters would want \(D \approx 20N \approx 315\) M tokens. Our model is deliberately undertrained so that it fits into the limits of free Colab.</p>
+</div>
+</section>
+
+<!-- ============================ SFT ============================ -->
+<section id="sft">
+<div class="col">
+  <div class="eyebrow">Section 5 · SFT</div>
+  <h2>Supervised fine-tuning</h2>
+  <p>A base model can only continue text. It won't respond to an instruction, because it has never seen a conversation. SFT teaches it on a task that can be checked automatically: <em>“Write a text that contains the words X, Y, Z.”</em> The notebook builds the data itself: it takes the first sentences of a new document (at most 300 characters), picks three words from them (at least 5 letters, no stop words), and those sentences are the correct answer. The words appear in the prompt in the same order as in the answer.</p>
+  <div class="note">
+    <p><strong>Lesson from the first run:</strong> originally the answer was an entire web page with the words scattered anywhere. All the model learned was “write some web text and stop”. A short answer in which the words sit densely and in the same order turns the task into near-copying, which a small transformer can learn. The shape of the SFT data matters more than the number of steps.</p>
+  </div>
+  <p>The loss is computed only on the answer tokens \(R\). The code puts the target <code>-100</code> on the prompt positions and <code>cross_entropy</code> skips them:</p>
+  <div class="math">\[\mathcal L_\text{SFT} = -\frac{1}{|R|}\sum_{t \in R} \log p_\theta(y_t \mid y_{\lt t})\]</div>
+</div>
+<figure>
+  <div class="frame">
+    <div class="chips" id="sft-chips"></div>
+  </div>
+  <figcaption>One example in the chat template (shortened; the token split is illustrative). The prompt reads “Write a text that contains the words: river, mill, autumn”, the answer “In autumn the river spills over by the old mill…”. Struck-through tokens are masked and do not contribute to the loss; the shaded ones are what the model learns to generate. The final <code>&lt;|endoftext|&gt;</code> is part of the loss too: that is how the model learns to stop.</figcaption>
+</figure>
+<div class="col">
+  <p>Settings: 1,500 steps, batch 32, AdamW with learning rate \(10^{-4}\), a short warmup and linear decay. <code>export_gguf.py</code> writes the same template into <code>tokenizer_config.json</code>, so LM Studio builds the prompt exactly as in training.</p>
+</div>
+</section>
+
+<!-- ============================ RL ============================ -->
+<section id="rl">
+<div class="col">
+  <div class="eyebrow">Section 6 · RL</div>
+  <h2>GRPO with a verifiable reward</h2>
+  <p>SFT teaches imitation. RL optimizes directly what we want, the expected reward. Here the reward is computed by a program, not a learned reward model:</p>
+  <div class="math">\[r(x, y) = \underbrace{\frac{1}{k}\sum_{j=1}^{k} s(w_j)}_{\text{words}} \cdot \underbrace{\lambda(y)}_{\text{length}} \;-\; 0.2\cdot[\text{answer did not finish}], \qquad s(w) = \begin{cases}1 & \text{exact form}\\ 0.5 & \text{other form, same stem}\\ 0 & \text{otherwise}\end{cases}\]</div>
+  <p>where \(\lambda(y) = \tfrac12\) if the answer has fewer than 8 words, and 1 otherwise. Each part of the reward closes one shortcut. The stem gives partial credit because Czech inflects words (“zahrada” vs. “na zahradě”, garden vs. in the garden). The length factor stops the model from just listing the requested words. The penalty for not finishing is only −0.2: in the first run it was −0.5, and GRPO mostly learned to shorten its answers instead of using the words.</p>
+  <p>The gradient of the expected reward (REINFORCE):</p>
+  <div class="math">\[\nabla_\theta\, \mathbb E_{y\sim\pi_\theta}[r] = \mathbb E\big[(r - b)\,\nabla_\theta \log \pi_\theta(y \mid x)\big]\]</div>
+  <p>The baseline \(b\) does not change the expectation, because \(\mathbb E[\nabla_\theta \log\pi_\theta] = \sum_y \nabla_\theta \pi_\theta(y) = \nabla_\theta 1 = 0\), but it reduces variance. <strong>GRPO</strong> picks it cheaply: for each prompt it generates a group of \(G = 8\) answers, and the advantage is the reward standardized within the group. Classic PPO would need a second network (a critic) for this.</p>
+  <div class="math">\[A_i = \frac{r_i - \mathrm{mean}(r_1,\dots,r_G)}{\mathrm{std}(r_1,\dots,r_G)}\]</div>
+  <p>Click a bar to change its reward. Notice that when all answers get the same reward, there is no signal at all, and the notebook skips such a group.</p>
+</div>
+<figure>
+  <div class="frame">
+    <div class="chart" id="ch-grpo"></div>
+    <div class="readout" id="grpo-readout"></div>
+  </div>
+  <figcaption>An example group of eight answers to one prompt (made-up rewards). The label under each bar is the reward \(r_i\), the bar height the advantage \(A_i\). Answers better than the group average get a positive advantage and their tokens are reinforced. “pts of 3” is the sum of word points; an answer that did not fit into 160 tokens gets −0.2.</figcaption>
+</figure>
+<div class="col">
+  <h3>KL penalty and the full loss</h3>
+  <p>To keep the policy from drifting away from sensible Czech, divergence from the frozen SFT model is penalized. Each token uses the k3 estimator, where \(\rho = \pi_\text{ref}/\pi_\theta\):</p>
+  <div class="math">\[k_3 = \rho - \log\rho - 1 \;\ge\; 0, \qquad \mathbb E_{\pi_\theta}[k_3] = \underbrace{\mathbb E_{\pi_\theta}[\rho]}_{=1} - \mathbb E_{\pi_\theta}[\log\rho] - 1 = \mathrm{KL}(\pi_\theta\,\|\,\pi_\text{ref})\]</div>
+  <p>It is unbiased like plain \(-\log\rho\), but never negative and with lower variance.</p>
+</div>
+<figure>
+  <div class="frame">
+    <div class="chart" id="ch-k3"></div>
+  </div>
+  <figcaption>The k3 estimator as a function of \(\log\rho\). Around zero it behaves like \(\tfrac12(\log\rho)^2\). For tokens the reference model finds much more likely (\(\log\rho \gt 0\)) it grows exponentially.</figcaption>
+</figure>
+<div class="col">
+  <p>The full loss, averaged over answer tokens with mask \(m_{i,t}\) and \(\beta = 0.02\):</p>
+  <div class="math">\[\mathcal L_\text{GRPO} = \frac{1}{\sum m}\sum_{i,t} m_{i,t}\Big[-\min\big(r_{i,t}A_i,\ \mathrm{clip}(r_{i,t}, 0.8, 1.2)\,A_i\big) + \beta\,k_{3,i,t}\Big], \qquad r_{i,t} = \frac{\pi_\theta(y_{i,t}\mid\cdot)}{\pi_\text{old}(y_{i,t}\mid\cdot)}\]</div>
+  <p>The notebook takes one gradient step per batch (fully on-policy), so \(r_{i,t} = 1\) and clipping never kicks in. It stays in the formula for completeness; its gradient is still \(A_i\nabla\log\pi_\theta\). Settings: 150 steps, 6 prompts × 8 answers, learning rate \(2\cdot10^{-5}\).</p>
+  <p><strong>Curriculum:</strong> the first third of RL asks for 1 word, the second for 2, the last for 3. When the task is too hard at first, every answer in a group gets reward 0, every \(A_i = 0\) and the gradient vanishes. An easier task produces spread in the rewards, and therefore a signal.</p>
+  <div class="note">
+    <p><strong>What to watch in the log:</strong> the mean reward and the share of “all exact” answers should rise while KL stays small. Also watch answer length and read the outputs. Even the new reward has holes: it measures whether the words are present, not the quality of the text. Finding them is exercise 3.</p>
+  </div>
+</div>
+</section>
+
+<!-- ============================ WHAT NEXT ============================ -->
+<section id="dal">
+<div class="col">
+  <div class="eyebrow">Section 7 · What next</div>
+  <h2>The model in LM Studio, and a study map</h2>
+  <p>The architecture matches Qwen 3 exactly, so <code>export_gguf.py</code> only renames the weights, writes <code>config.json</code> and the chat template, and converts everything to GGUF with the llama.cpp converter:</p>
+  <pre class="code">python export_gguf.py ~/Downloads/rl.pt ~/Downloads/tokenizer.json
+~/.lmstudio/bin/lms import llm-kurz.gguf --user-repo llm-kurz/moderni-llm</pre>
+  <p>Each part of lesson 2 is covered in depth by one of the later lessons:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Topic</th><th>What to study</th><th>Key source</th></tr></thead>
+    <tbody>
+      <tr><td>BPE</td><td>BPE from scratch, regex pre-tokenization</td><td>Sennrich 2016; Karpathy <em>minbpe</em></td></tr>
+      <tr><td>RMSNorm, SwiGLU</td><td>why normalization stabilizes training</td><td>Zhang &amp; Sennrich 2019; Shazeer 2020</td></tr>
+      <tr><td>RoPE</td><td>complex numbers, NTK, YaRN</td><td>Su 2021 <em>RoFormer</em>; Peng 2023</td></tr>
+      <tr><td>GQA, KV cache</td><td>inference memory, MQA/GQA/MLA</td><td>Ainslie 2023; DeepSeek-V2</td></tr>
+      <tr><td>MoE</td><td>routing, load balancing</td><td>Fedus 2021 <em>Switch</em>; DeepSeekMoE</td></tr>
+      <tr><td>Muon</td><td>optimization under norms</td><td>Jordan 2024; Moonshot 2025</td></tr>
+      <tr><td>WSD, scaling</td><td>scaling laws, Chinchilla</td><td>Kaplan 2020; Hoffmann 2022</td></tr>
+      <tr><td>SFT</td><td>chat templates, LoRA</td><td>Ouyang 2022; Hu 2021</td></tr>
+      <tr><td>RL</td><td>PPO, DPO, GRPO, RLVR</td><td>Schulman 2017; Shao 2024; DeepSeek-R1</td></tr>
+    </tbody>
+  </table></div>
+</div>
+<div class="col cta">
+  <h3>Try it yourself</h3>
+  <p>The whole notebook runs for free in Google Colab on a T4 GPU, in about 40–50 minutes. In the menu choose <strong>Runtime → Change runtime type → T4 GPU</strong>, then <strong>Runtime → Run all</strong>. The notebook's comments are in Czech; the code speaks for itself.</p>
+  <div class="cta-row">
+    <a class="btn" href="https://colab.research.google.com/github/phtepic/llm-kurz/blob/main/02_moderni_llm.ipynb">Open lesson 2 in Colab</a>
+    <a class="btn ghost" href="https://github.com/phtepic/llm-kurz">Code on GitHub</a>
+  </div>
+</div>
+<footer class="col">llm-kurz · lesson 2 · <a href="https://github.com/phtepic/llm-kurz">github.com/phtepic/llm-kurz</a></footer>
+</section>
+</main>
+</div>
+
+<script>
+(() => {
+const NS = 'http://www.w3.org/2000/svg';
+const S = (tag, attrs = {}, parent) => {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+};
+const T = (parent, x, y, str, attrs = {}) => { const t = S('text', { x, y, ...attrs }, parent); t.textContent = str; return t; };
+const nf = (v, d = 2) => v.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d });
+const scale = (d0, d1, r0, r1, log) => {
+  if (log) {
+    const a = Math.log10(d0), b = Math.log10(d1);
+    const f = v => r0 + (Math.log10(v) - a) / (b - a) * (r1 - r0);
+    f.inv = p => Math.pow(10, a + (p - r0) / (r1 - r0) * (b - a));
+    return f;
+  }
+  const f = v => r0 + (v - d0) / (d1 - d0) * (r1 - r0);
+  f.inv = p => d0 + (p - r0) / (r1 - r0) * (d1 - d0);
+  return f;
+};
+
+function makeTip(host) {
+  const tip = document.createElement('div');
+  tip.className = 'tip'; tip.hidden = true; host.appendChild(tip);
+  return {
+    show(html, px, py) {
+      tip.innerHTML = html; tip.hidden = false;
+      const hw = host.clientWidth, tw = tip.offsetWidth;
+      let left = px + 14; if (left + tw > hw) left = Math.max(0, px - tw - 14);
+      tip.style.left = left + 'px'; tip.style.top = Math.max(0, py - 10) + 'px';
+    },
+    hide() { tip.hidden = true; }
+  };
+}
+
+function legend(host, series) {
+  const lg = document.createElement('div'); lg.className = 'legend';
+  for (const s of series) {
+    const sp = document.createElement('span');
+    sp.innerHTML = `<i style="background:var(${s.color})${s.dash ? ';opacity:.7' : ''}"></i>${s.name}`;
+    lg.appendChild(sp);
+  }
+  host.appendChild(lg);
+}
+
+/* Generic line chart with crosshair tooltip */
+function lineChart(host, o) {
+  host.innerHTML = '';
+  const W = o.w || 640, H = o.h || 280, m = { l: 64, r: 18, t: 14, b: 46, ...(o.m || {}) };
+  if (o.series.length > 1) legend(host, o.series);
+  const svg = S('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': o.aria, class: 'plot' }, host);
+  const x = scale(o.x.min, o.x.max, m.l, W - m.r, o.x.log), y = scale(o.y.min, o.y.max, H - m.b, m.t, o.y.log);
+  for (const b of o.bands || []) {
+    S('rect', { x: x(b.x0), y: m.t, width: x(b.x1) - x(b.x0), height: H - m.b - m.t, class: 'band' }, svg);
+    if (b.label) T(svg, x(b.x0) + 6, m.t + 14, b.label);
+  }
+  for (const t of o.y.ticks) {
+    S('line', { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t), class: 'grid' }, svg);
+    T(svg, m.l - 8, y(t) + 4, (o.y.fmt || String)(t), { 'text-anchor': 'end' });
+  }
+  for (const t of o.x.ticks) {
+    S('line', { x1: x(t), x2: x(t), y1: H - m.b, y2: H - m.b + 4, class: 'axis' }, svg);
+    T(svg, x(t), H - m.b + 18, (o.x.fmt || String)(t), { 'text-anchor': 'middle' });
+  }
+  S('line', { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, class: 'axis' }, svg);
+  T(svg, (m.l + W - m.r) / 2, H - 6, o.x.label, { 'text-anchor': 'middle' });
+  T(svg, 12, (m.t + H - m.b) / 2, o.y.label, { 'text-anchor': 'middle', transform: `rotate(-90 12 ${(m.t + H - m.b) / 2})` });
+  for (const r of o.refs || []) {
+    if (r.y != null) { S('line', { x1: m.l, x2: W - m.r, y1: y(r.y), y2: y(r.y), class: 'ref' }, svg); T(svg, W - m.r - 4, y(r.y) - 6, r.label, { 'text-anchor': 'end', class: 'lbl' }); }
+    if (r.x != null) { S('line', { x1: x(r.x), x2: x(r.x), y1: m.t, y2: H - m.b, class: 'ref' }, svg); T(svg, x(r.x) + 6, m.t + 14, r.label, { class: 'lbl' }); }
+  }
+  for (const s of o.series) {
+    const pts = s.pts.map(([a, b]) => `${x(a).toFixed(1)},${y(Math.min(Math.max(b, o.y.min), o.y.max)).toFixed(1)}`).join(' ');
+    S('polyline', { points: pts, fill: 'none', style: `stroke:var(${s.color});stroke-width:2;stroke-linejoin:round;stroke-linecap:round${s.dash ? ';stroke-dasharray:6 5' : ''}` }, svg);
+  }
+  for (const l of o.labels || []) T(svg, x(l.x), y(l.y), l.text, { class: 'lbl', 'text-anchor': l.anchor || 'start' });
+  // hover
+  const g = S('g', { visibility: 'hidden' }, svg);
+  const cross = S('line', { y1: m.t, y2: H - m.b, class: 'cross' }, g);
+  const dots = o.series.map(s => S('circle', { r: 4.5, style: `fill:var(${s.color});stroke:var(--surface);stroke-width:2` }, g));
+  const tip = makeTip(host);
+  const ov = S('rect', { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: 'transparent' }, svg);
+  const nearest = (pts, xv) => {
+    let lo = 0, hi = pts.length - 1;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (pts[mid][0] < xv) lo = mid; else hi = mid; }
+    return Math.abs(pts[lo][0] - xv) <= Math.abs(pts[hi][0] - xv) ? pts[lo] : pts[hi];
+  };
+  const move = e => {
+    const r = svg.getBoundingClientRect();
+    const px = (e.clientX - r.left) / r.width * W;
+    const xv = x.inv(Math.min(Math.max(px, m.l), W - m.r));
+    const vals = o.series.map(s => nearest(s.pts, xv));
+    const xs = x(vals[0][0]);
+    cross.setAttribute('x1', xs); cross.setAttribute('x2', xs);
+    vals.forEach((v, i) => { dots[i].setAttribute('cx', x(v[0])); dots[i].setAttribute('cy', y(Math.min(Math.max(v[1], o.y.min), o.y.max))); });
+    g.setAttribute('visibility', 'visible');
+    const head = o.tipX ? o.tipX(vals[0][0]) : vals[0][0];
+    const rows = o.series.map((s, i) => `<div><i style="background:var(${s.color})"></i>${s.name}: <b>${(o.tipY || (v => nf(v)))(vals[i][1])}</b></div>`).join('');
+    tip.show(`<div>${head}</div>${rows}`, xs / W * r.width, (e.clientY - r.top));
+  };
+  ov.addEventListener('pointermove', move);
+  ov.addEventListener('pointerleave', () => { g.setAttribute('visibility', 'hidden'); tip.hide(); });
+}
+
+/* ---------- BPE toy ---------- */
+{
+  const corpus = 'low lower lowest new newer newest wide wider widest'.split(' ');
+  let words, merges;
+  const reset = () => { words = corpus.map(w => [...w]); merges = []; render(); };
+  const step = () => {
+    const counts = new Map();
+    for (const w of words) for (let i = 0; i < w.length - 1; i++) {
+      const k = w[i] + '\u0000' + w[i + 1]; counts.set(k, (counts.get(k) || 0) + 1);
+    }
+    let best = null, bc = 1;
+    for (const [k, c] of counts) if (c > bc) { best = k; bc = c; }
+    if (!best) return false;
+    const [a, b] = best.split('\u0000');
+    words = words.map(w => {
+      const out = [];
+      for (let i = 0; i < w.length; i++) {
+        if (i < w.length - 1 && w[i] === a && w[i + 1] === b) { out.push(a + b); i++; } else out.push(w[i]);
+      }
+      return out;
+    });
+    merges.push(`${a} + ${b} → ${a + b} (${bc}×)`);
+    return true;
+  };
+  const render = () => {
+    const box = document.getElementById('bpe-corpus'); box.innerHTML = '';
+    words.forEach((w, wi) => {
+      w.forEach(t => { const s = document.createElement('span'); s.textContent = t; box.appendChild(s); });
+      if (wi < words.length - 1) { const sp = document.createElement('span'); sp.className = 'mask'; sp.style.textDecoration = 'none'; sp.textContent = '␣'; box.appendChild(sp); }
+    });
+    const n = words.reduce((a, w) => a + w.length, 0);
+    const chars = corpus.join('').length;
+    document.getElementById('bpe-merges').innerHTML = merges.length ? merges.map((mm, i) => i === merges.length - 1 ? `<b>${mm}</b>` : mm).join(' · ') : 'no merges yet: every letter is a token';
+    document.getElementById('bpe-readout').innerHTML = `merges: <b>${merges.length}</b> · tokens in corpus: <b>${n}</b> (from ${chars} letters) · ${nf(chars / n)} letters per token`;
+  };
+  document.getElementById('bpe-step').addEventListener('click', () => { if (!step()) document.getElementById('bpe-merges').textContent += ' · no pair repeats any more'; else render(); });
+  document.getElementById('bpe-run').addEventListener('click', () => { for (let i = 0; i < 5; i++) if (!step()) break; render(); });
+  document.getElementById('bpe-reset').addEventListener('click', reset);
+  reset();
+}
+
+/* ---------- GPT-2 tokens (computed with tiktoken) ---------- */
+{
+  const toks = ['50','c5','99','c3ad','6c69','c5a1','20c5','be','6c75','c5','a5','6f75','c48d','6b','c3','bd','206b','c5','af','c5','88','20c3','ba','70','c4','9b','6c','20c4','8f','c3a1','62','656c73','6b','c3a9','20c3','b3','6479','2e'];
+  const box = document.getElementById('gpt2-chips');
+  const dec = new TextDecoder('utf-8', { fatal: true });
+  for (const h of toks) {
+    const bytes = new Uint8Array(h.match(/../g).map(b => parseInt(b, 16)));
+    const s = document.createElement('span');
+    try { s.textContent = dec.decode(bytes).replace(/ /g, '␣'); }
+    catch { s.className = 'byte'; s.textContent = (bytes[0] === 0x20 ? '␣' : '') + [...bytes].filter(b => b !== 0x20).map(b => '0x' + b.toString(16)).join(' '); }
+    box.appendChild(s);
+  }
+}
+
+/* ---------- Parameter breakdown ---------- */
+{
+  const host = document.getElementById('ch-params');
+  const data = [
+    ['SwiGLU (FFN)', 9437184, '8 × 3 × 384 × 1024'],
+    ['Attention (q, k, v, o)', 3146752, '8 × (2·384·384 + 2·384·128 + 2·64)'],
+    ['Embedding = lm_head', 3145728, '8192 × 384, tied'],
+    ['RMSNorm γ', 6528, '8 × 2 × 384 + 384'],
+  ];
+  const total = 15736192;
+  const W = 640, rowH = 40, m = { l: 168, r: 120, t: 6 }, H = m.t + data.length * rowH + 4;
+  const svg = S('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Split of 15.7 M parameters: SwiGLU 9.44 M, attention 3.15 M, embedding 3.15 M, norms 6.5 thousand.', class: 'plot' }, host);
+  const x = scale(0, 10e6, m.l, W - m.r);
+  const tip = makeTip(host);
+  data.forEach(([name, v, f], i) => {
+    const yy = m.t + i * rowH;
+    T(svg, m.l - 10, yy + rowH / 2 + 4, name, { 'text-anchor': 'end', class: 'lbl' });
+    const w = Math.max(2, x(v) - m.l);
+    S('path', { d: `M${m.l},${yy + 10} h${w - 4} a4,4 0 0 1 4,4 v${rowH - 28} a4,4 0 0 1 -4,4 h${-(w - 4)} z`, style: 'fill:var(--s1)' }, svg);
+    T(svg, m.l + w + 8, yy + rowH / 2 + 4, `${nf(v / 1e6)} M · ${nf(v / total * 100, 1)}%`);
+    const hit = S('rect', { x: 0, y: yy, width: W, height: rowH, fill: 'transparent' }, svg);
+    hit.addEventListener('pointermove', e => {
+      const r = svg.getBoundingClientRect();
+      tip.show(`<b>${name}</b><div>${v.toLocaleString('en-US')} parameters</div><div class="mono">${f}</div>`, e.clientX - r.left, e.clientY - r.top);
+    });
+    hit.addEventListener('pointerleave', tip.hide);
+  });
+  S('line', { x1: m.l, x2: m.l, y1: 0, y2: H, class: 'axis' }, svg);
+}
+
+/* ---------- RoPE interactive ---------- */
+{
+  const svg = document.getElementById('rope-svg');
+  const mI = document.getElementById('rope-m'), nI = document.getElementById('rope-n');
+  const th = 0.25, aq = 0.35, ak = 1.25, lq = 110, lk = 88, cx = 150, cy = 150;
+  const q = [Math.cos(aq), Math.sin(aq)], k = [Math.cos(ak) * 0.8, Math.sin(ak) * 0.8];
+  const draw = () => {
+    const m = +mI.value, n = +nI.value;
+    document.getElementById('rope-m-o').textContent = m;
+    document.getElementById('rope-n-o').textContent = n;
+    svg.innerHTML = '';
+    S('circle', { cx, cy, r: 120, class: 'd-frame' }, svg);
+    S('line', { x1: cx - 128, x2: cx + 128, y1: cy, y2: cy, class: 'd-line dash' }, svg);
+    S('line', { y1: cy - 128, y2: cy + 128, x1: cx, x2: cx, class: 'd-line dash' }, svg);
+    const A = aq + m * th, B = ak + n * th;
+    const arrow = (ang, len, col, label) => {
+      const ex = cx + len * Math.cos(ang), ey = cy - len * Math.sin(ang);
+      S('line', { x1: cx, y1: cy, x2: ex, y2: ey, style: `stroke:var(${col});stroke-width:3;stroke-linecap:round` }, svg);
+      S('circle', { cx: ex, cy: ey, r: 5, style: `fill:var(${col})` }, svg);
+      T(svg, cx + (len + 16) * Math.cos(ang), cy - (len + 16) * Math.sin(ang) + 4, label, { class: 'd-t b', 'text-anchor': 'middle' });
+    };
+    // angle arc between
+    let d = ((B - A) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+    const r0 = 34, sx = cx + r0 * Math.cos(A), sy = cy - r0 * Math.sin(A), ex = cx + r0 * Math.cos(A + d), ey = cy - r0 * Math.sin(A + d);
+    S('path', { d: `M${sx},${sy} A${r0},${r0} 0 ${d > Math.PI ? 1 : 0} 0 ${ex},${ey}`, class: 'd-line accent' }, svg);
+    arrow(A, lq, '--s1', 'q'); arrow(B, lk, '--s2', 'k');
+    const qr = [Math.cos(A), Math.sin(A)], kr = [0.8 * Math.cos(B), 0.8 * Math.sin(B)];
+    const score = qr[0] * kr[0] + qr[1] * kr[1];
+    const base = q[0] * (Math.cos((n - m) * th) * k[0] - Math.sin((n - m) * th) * k[1]) + q[1] * (Math.sin((n - m) * th) * k[0] + Math.cos((n - m) * th) * k[1]);
+    document.getElementById('rope-readout').innerHTML =
+      `q angle: <b>${nf(A, 2)}</b> rad<br>k angle: <b>${nf(B, 2)}</b> rad<br>n − m = <b>${n - m}</b><br>` +
+      `⟨R<sub>m</sub>q, R<sub>n</sub>k⟩ = <b>${nf(score, 4)}</b><br>qᵀR<sub>n−m</sub>k = <b>${nf(base, 4)}</b>`;
+  };
+  mI.addEventListener('input', draw); nI.addEventListener('input', draw);
+  document.getElementById('rope-shift').addEventListener('click', () => {
+    if (+mI.value + 5 > 40 || +nI.value + 5 > 40) { mI.value = Math.max(0, +mI.value - 30); nI.value = Math.max(0, +nI.value - 30); }
+    else { mI.value = +mI.value + 5; nI.value = +nI.value + 5; }
+    draw();
+  });
+  draw();
+}
+
+/* ---------- RoPE wavelengths ---------- */
+{
+  const pts = [];
+  for (let i = 0; i < 32; i++) pts.push([i, 2 * Math.PI * Math.pow(10000, 2 * i / 64)]);
+  lineChart(document.getElementById('ch-rope'), {
+    aria: 'RoPE pair wavelengths grow exponentially from 6.3 to 47,000 tokens; from pair 16 on they exceed the 512-token context.',
+    h: 260,
+    x: { min: 0, max: 31, ticks: [0, 4, 8, 12, 16, 20, 24, 28, 31], label: 'pair i' },
+    y: { min: 1, max: 1e5, log: true, ticks: [1, 10, 100, 1000, 1e4, 1e5], fmt: v => v >= 1000 ? (v / 1000) + ' k' : v, label: 'tokens per turn' },
+    refs: [{ y: 512, label: 'context 512' }],
+    series: [{ name: 'wavelength 2π/θᵢ', color: '--s1', pts }],
+    tipX: v => `pair ${v}`, tipY: v => v < 100 ? nf(v, 1) + ' tokens' : Math.round(v).toLocaleString('en-US') + ' tokens'
+  });
+}
+
+/* ---------- GQA diagram ---------- */
+{
+  const svg = document.getElementById('gqa-svg');
+  const panels = [['MHA', 6, '6 KV heads · cache 6×'], ['GQA (notebook)', 2, '2 KV heads · cache 2×'], ['MQA', 1, '1 KV head · cache 1×']];
+  panels.forEach(([name, nkv, note], p) => {
+    const ox = p * 300, active = p === 1;
+    T(svg, ox + 150, 20, name, { class: 'd-t b' + (active ? ' acc' : ''), 'text-anchor': 'middle' });
+    const qx = i => ox + 45 + i * 42;
+    const kvx = j => nkv === 1 ? ox + 150 : (nkv === 2 ? ox + 87 + j * 126 : qx(j));
+    for (let i = 0; i < 6; i++) {
+      const j = Math.floor(i / (6 / nkv));
+      S('line', { x1: qx(i) + 15, y1: 66, x2: kvx(j) + 15, y2: 132, class: 'd-line' + (active ? ' accent' : '') }, svg);
+    }
+    for (let i = 0; i < 6; i++) {
+      S('rect', { x: qx(i), y: 38, width: 30, height: 28, rx: 4, class: 'd-box' }, svg);
+      T(svg, qx(i) + 15, 57, 'Q' + i, { class: 'd-t mono', 'text-anchor': 'middle' });
+    }
+    for (let j = 0; j < nkv; j++) {
+      S('rect', { x: kvx(j) - 4, y: 132, width: 38, height: 28, rx: 4, class: 'd-box' + (active ? ' soft' : '') }, svg);
+      T(svg, kvx(j) + 15, 151, 'KV' + j, { class: 'd-t mono', 'text-anchor': 'middle' });
+    }
+    T(svg, ox + 150, 190, note, { class: 'd-t m', 'text-anchor': 'middle' });
+  });
+}
+
+/* ---------- top-p ---------- */
+{
+  const toks = [' the', ' a', ' one', ' known', ' home', ' also', ' located', ' famous', ' full', ' in', ' an', ' considered'];
+  const logits = [3.1, 2.2, 2.0, 1.7, 1.4, 1.0, 0.8, 0.6, 0.4, 0.3, 0.1, -0.3];
+  const host = document.getElementById('ch-topp');
+  const tI = document.getElementById('tp-t'), pI = document.getElementById('tp-p');
+  const draw = () => {
+    const tau = +tI.value, p = +pI.value;
+    document.getElementById('tp-t-o').textContent = nf(tau);
+    document.getElementById('tp-p-o').textContent = nf(p);
+    const ex = logits.map(z => Math.exp(z / tau)), Z = ex.reduce((a, b) => a + b, 0);
+    const pr = ex.map(e => e / Z);
+    let cum = 0; const keep = pr.map(v => { const k = cum <= p; cum += v; return k; });
+    // matches notebook: drop where (cum - p_sorted) > top_p
+    const kept = pr.reduce((a, v, i) => a + (keep[i] ? v : 0), 0);
+    host.innerHTML = '';
+    legend(host, [{ name: 'in nucleus', color: '--s1' }, { name: 'dropped', color: '--neutral' }, { name: 'cumulative probability', color: '--s2' }]);
+    const W = 640, H = 270, m = { l: 44, r: 14, t: 12, b: 70 };
+    const svg = S('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Probabilities of twelve tokens sorted in descending order, with the cumulative curve and the nucleus marked.', class: 'plot' }, host);
+    const bw = (W - m.l - m.r) / toks.length;
+    const y = scale(0, 1, H - m.b, m.t);
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+      S('line', { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t), class: 'grid' }, svg);
+      T(svg, m.l - 6, y(t) + 4, nf(t), { 'text-anchor': 'end' });
+    }
+    S('line', { x1: m.l, x2: W - m.r, y1: y(p), y2: y(p), class: 'ref' }, svg);
+    T(svg, W - m.r - 2, y(p) - 5, `p = ${nf(p)}`, { 'text-anchor': 'end', class: 'lbl' });
+    const tip = makeTip(host);
+    let c = 0; const cpts = [];
+    pr.forEach((v, i) => {
+      const x0 = m.l + i * bw + 3, w = bw - 6, top = y(v), h = Math.max(1, y(0) - top);
+      S('path', { d: `M${x0},${y(0)} v${-(h - 4 > 0 ? h - 4 : 0)} a4,4 0 0 1 4,-4 h${w - 8} a4,4 0 0 1 4,4 v${h - 4 > 0 ? h - 4 : 0} z`, style: `fill:var(${keep[i] ? '--s1' : '--neutral'})` }, svg);
+      if (v > 0.03) T(svg, x0 + w / 2, top - 5, nf(v * 100, 0) + '%', { 'text-anchor': 'middle' });
+      T(svg, x0 + w / 2, H - m.b + 14, toks[i].replace(' ', '␣'), { 'text-anchor': 'end', class: 'lbl', transform: `rotate(-40 ${x0 + w / 2} ${H - m.b + 14})` });
+      c += v; cpts.push(`${x0 + w / 2},${y(c)}`);
+      const hit = S('rect', { x: x0 - 3, y: m.t, width: bw, height: H - m.b - m.t, fill: 'transparent' }, svg);
+      const cc = c;
+      hit.addEventListener('pointermove', e => {
+        const r = svg.getBoundingClientRect();
+        tip.show(`<b>“${toks[i].trim()}”</b><div>logit ${nf(logits[i], 1)}</div><div>p = ${nf(v * 100, 1)}%</div><div>cumulative ${nf(cc * 100, 1)}%</div><div>${keep[i] ? 'after renormalization ' + nf(v / kept * 100, 1) + '%' : 'dropped'}</div>`, e.clientX - r.left, e.clientY - r.top);
+      });
+      hit.addEventListener('pointerleave', tip.hide);
+    });
+    S('polyline', { points: cpts.join(' '), fill: 'none', style: 'stroke:var(--s2);stroke-width:2;pointer-events:none' }, svg);
+    cpts.forEach(pt => { const [a, b] = pt.split(','); S('circle', { cx: a, cy: b, r: 3.5, style: 'fill:var(--s2);stroke:var(--surface);stroke-width:1.5;pointer-events:none' }, svg); });
+    S('line', { x1: m.l, x2: W - m.r, y1: y(0), y2: y(0), class: 'axis' }, svg);
+    const nk = keep.filter(Boolean).length;
+    document.getElementById('tp-readout').innerHTML = `in nucleus: <b>${nk}</b> of ${toks.length} tokens, covering <b>${nf(kept * 100, 1)}%</b> of the probability · the most likely token “${toks[0].trim()}” has <b>${nf(pr[0] * 100, 1)}%</b>`;
+  };
+  tI.addEventListener('input', draw); pI.addEventListener('input', draw);
+  draw();
+}
+
+/* ---------- Newton–Schulz ---------- */
+{
+  const a = 3.4445, b = -4.7750, c = 2.0315, f = s => a * s + b * s ** 3 + c * s ** 5;
+  const xs = []; for (let k = 0; k <= 240; k++) xs.push(Math.pow(10, -3 + 3 * k / 240));
+  const it = n => xs.map(s0 => { let s = s0; for (let i = 0; i < n; i++) s = f(s); return [s0, s]; });
+  lineChart(document.getElementById('ch-ns'), {
+    aria: 'Newton–Schulz: after five steps, singular values from 0.01 to 1 land in the band 0.68 to 1.13.',
+    x: { min: 1e-3, max: 1, log: true, ticks: [1e-3, 1e-2, 1e-1, 1], fmt: v => nf(v, v < 0.01 ? 3 : v < 0.1 ? 2 : v < 1 ? 1 : 0), label: 'σ before iteration (after normalizing G/‖G‖F)' },
+    y: { min: 0, max: 1.3, ticks: [0, 0.25, 0.5, 0.75, 1, 1.25], fmt: v => nf(v), label: 'σ after iteration' },
+    refs: [{ y: 1, label: 'target σ = 1' }],
+    series: [
+      { name: '1 step', color: '--s3', pts: it(1) },
+      { name: '2 steps', color: '--s2', pts: it(2) },
+      { name: '5 steps (notebook)', color: '--s1', pts: it(5) },
+    ],
+    tipX: v => `σ₀ = ${v < 0.01 ? nf(v, 4) : nf(v, 3)}`, tipY: v => nf(v, 3)
+  });
+}
+
+/* ---------- WSD vs cosine ---------- */
+{
+  const MAX = 5000, WU = 200, DS = 4000;
+  const wsd = t => t < WU ? (t + 1) / WU : t < DS ? 1 : Math.max(0, (MAX - t) / (MAX - DS));
+  const cos = t => t < WU ? (t + 1) / WU : 0.5 * (1 + Math.cos(Math.PI * (t - WU) / (MAX - WU)));
+  const p1 = [], p2 = [];
+  for (let t = 0; t <= MAX; t += 10) { p1.push([t, wsd(t)]); p2.push([t, cos(t)]); }
+  lineChart(document.getElementById('ch-wsd'), {
+    aria: 'WSD holds the learning rate at its maximum from step 200 to 4000, then decays it linearly to zero; cosine decreases smoothly from the start.',
+    x: { min: 0, max: MAX, ticks: [0, 1000, 2000, 3000, 4000, 5000], fmt: v => v.toLocaleString('en-US'), label: 'step' },
+    y: { min: 0, max: 1.1, ticks: [0, 0.25, 0.5, 0.75, 1], fmt: v => nf(v), label: 'LR / LR max' },
+    bands: [{ x0: DS, x1: MAX, label: 'decay' }],
+    series: [
+      { name: 'WSD (notebook)', color: '--s1', pts: p1 },
+      { name: 'cosine (lesson 1)', color: '--s2', pts: p2, dash: true },
+    ],
+    tipX: v => `step ${v.toLocaleString('en-US')}`, tipY: v => nf(v, 3)
+  });
+}
+
+/* ---------- SFT chips ---------- */
+{
+  const box = document.getElementById('sft-chips');
+  const parts = [
+    ['<|user|>', 'special mask'], ['Napiš', 'mask'], [' text', 'mask'], [',', 'mask'], [' ve', 'mask'], [' kterém', 'mask'], [' budou', 'mask'], [' slova', 'mask'], [':', 'mask'],
+    [' řeka', 'mask'], [',', 'mask'], [' mlýn', 'mask'], [',', 'mask'], [' podzim', 'mask'], ['<|assistant|>', 'special mask'],
+    ['Na', ''], [' podzim', ''], [' se', ''], [' u', ''], [' starého', ''], [' mlýn', ''], ['a', ''], [' rozlévá', ''], [' řeka', ''], [' …', ''], ['<|endoftext|>', 'eot'],
+  ];
+  for (const [t, cls] of parts) { const s = document.createElement('span'); s.textContent = t; if (cls) s.className = cls; box.appendChild(s); }
+}
+
+/* ---------- GRPO group ---------- */
+{
+  const options = [-0.2, 0, 1 / 6, 1 / 3, 0.5, 2 / 3, 5 / 6, 1];
+  let r = [1, 5 / 6, 2 / 3, 1 / 3, 1, 0.5, -0.2, 2 / 3];
+  const host = document.getElementById('ch-grpo');
+  const lab = v => { const map = { '-0.2': '−0.2', '0': '0', '0.17': '⅙', '0.33': '⅓', '0.5': '½', '0.67': '⅔', '0.83': '⅚', '1': '1' }; return map[String(Math.round(v * 100) / 100)] ?? nf(v); };
+  const draw = () => {
+    const G = r.length, mean = r.reduce((a, b) => a + b, 0) / G;
+    const std = Math.sqrt(r.reduce((a, b) => a + (b - mean) ** 2, 0) / (G - 1));
+    const A = r.map(v => (v - mean) / (std + 1e-4));
+    host.innerHTML = '';
+    legend(host, [{ name: 'A > 0: reinforce', color: '--s1' }, { name: 'A < 0: suppress', color: '--s2' }]);
+    const W = 640, H = 270, m = { l: 44, r: 14, t: 14, b: 52 };
+    const svg = S('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Advantages of eight answers in one GRPO group.', class: 'plot' }, host);
+    const y = scale(-2.5, 2.5, H - m.b, m.t);
+    for (const t of [-2, -1, 0, 1, 2]) {
+      S('line', { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t), class: t === 0 ? 'axis' : 'grid' }, svg);
+      T(svg, m.l - 6, y(t) + 4, t === 0 ? '0' : (t > 0 ? '+' : '−') + Math.abs(t), { 'text-anchor': 'end' });
+    }
+    const bw = (W - m.l - m.r) / G, tip = makeTip(host);
+    A.forEach((a, i) => {
+      const x0 = m.l + i * bw + 10, w = bw - 20, h = Math.abs(y(a) - y(0));
+      if (h > 0.5) {
+        const rr = Math.min(4, h);
+        const d = a > 0
+          ? `M${x0},${y(0)} v${-(h - rr)} a${rr},${rr} 0 0 1 ${rr},${-rr} h${w - 2 * rr} a${rr},${rr} 0 0 1 ${rr},${rr} v${h - rr} z`
+          : `M${x0},${y(0)} v${h - rr} a${rr},${rr} 0 0 0 ${rr},${rr} h${w - 2 * rr} a${rr},${rr} 0 0 0 ${rr},${-rr} v${-(h - rr)} z`;
+        S('path', { d, style: `fill:var(${a > 0 ? '--s1' : '--s2'})` }, svg);
+      }
+      T(svg, x0 + w / 2, a >= 0 ? y(a) - 6 : y(a) + 14, (a >= 0 ? '+' : '−') + nf(Math.abs(a)), { 'text-anchor': 'middle' });
+      T(svg, x0 + w / 2, H - m.b + 18, `r${'₁₂₃₄₅₆₇₈'[i]} = ${lab(r[i])}`, { 'text-anchor': 'middle', class: 'lbl' });
+      T(svg, x0 + w / 2, H - m.b + 34, r[i] < 0 ? 'unfinished' : `${nf(r[i] * 3, 1)} pts of 3`, { 'text-anchor': 'middle' });
+      const hit = S('rect', { x: x0 - 10, y: m.t, width: bw, height: H - m.t - 12, fill: 'transparent', style: 'cursor:pointer', tabindex: 0, role: 'button', 'aria-label': `answer ${i + 1}, change reward` }, svg);
+      const cycle = () => { r[i] = options[(options.indexOf(options.reduce((p, o) => Math.abs(o - r[i]) < Math.abs(p - r[i]) ? o : p)) + 1) % options.length]; draw(); };
+      hit.addEventListener('click', cycle);
+      hit.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); cycle(); } });
+      hit.addEventListener('pointermove', e => {
+        const rc = svg.getBoundingClientRect();
+        tip.show(`<b>answer ${i + 1}</b><div>reward r = ${nf(r[i], 3)}</div><div>advantage A = ${nf(a, 3)}</div><div>click for another reward</div>`, e.clientX - rc.left, e.clientY - rc.top);
+      });
+      hit.addEventListener('pointerleave', tip.hide);
+    });
+    document.getElementById('grpo-readout').innerHTML = std < 1e-6
+      ? `mean = <b>${nf(mean, 3)}</b>, std = <b>0</b> → all advantages are 0, the group carries no signal and the notebook skips it`
+      : `mean(r) = <b>${nf(mean, 3)}</b> · std(r) = <b>${nf(std, 3)}</b> (sample std, like <code>torch.std</code>) · the advantages always sum to 0`;
+  };
+  draw();
+}
+
+/* ---------- k3 ---------- */
+{
+  const p1 = [], p2 = [];
+  for (let k = 0; k <= 200; k++) { const x = -2 + 4 * k / 200; p1.push([x, Math.exp(x) - x - 1]); p2.push([x, x * x / 2]); }
+  lineChart(document.getElementById('ch-k3'), {
+    aria: 'The k3 estimator is non-negative, zero at zero, grows exponentially to the right and follows the parabola x squared over two near zero.',
+    h: 260,
+    x: { min: -2, max: 2, ticks: [-2, -1, 0, 1, 2], fmt: v => (v < 0 ? '−' : '') + Math.abs(v), label: 'log ρ = log π_ref − log π_θ' },
+    y: { min: 0, max: 4.5, ticks: [0, 1, 2, 3, 4], label: 'penalty' },
+    series: [
+      { name: 'k3 = ρ − log ρ − 1', color: '--s1', pts: p1 },
+      { name: '½ (log ρ)²', color: '--s2', pts: p2, dash: true },
+    ],
+    tipX: v => `log ρ = ${nf(v)}`, tipY: v => nf(v, 3)
+  });
+}
+})();
+</script>
+</body>
+</html>

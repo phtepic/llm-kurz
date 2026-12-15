@@ -11,7 +11,7 @@ Série Jupyter notebooků pro Google Colab, ve kterých stavíme jazykové model
 
 Lekce 2 je záměrně „napřed“: ukazuje, kam se kurz míří, a spoustu věcí jen použije. Další lekce je postupně rozeberou do hloubky.
 
-**Vizuální průvodce k lekci 2:** [phtepic.github.io/llm-kurz/02_moderni_llm.html](https://phtepic.github.io/llm-kurz/02_moderni_llm.html) — diagramy, interaktivní grafy (BPE, RoPE, top-p, Newton–Schulz, WSD, GRPO) a matematika.
+**Vizuální průvodce k lekci 2:** [phtepic.github.io/llm-kurz/02_moderni_llm.html](https://phtepic.github.io/llm-kurz/02_moderni_llm.html) — diagramy, interaktivní grafy (BPE, RoPE, top-p, Newton–Schulz, WSD, GRPO) a matematika. English version: [Modern LLM in Miniature](https://phtepic.github.io/llm-kurz/en/02_modern_llm.html).
 
 ### Plánované doučovací lekce
 - Tokenizace: BPE od nuly
