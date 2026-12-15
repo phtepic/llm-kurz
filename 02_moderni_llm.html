@@ -580,7 +580,10 @@ html { scroll-behavior: smooth; }
 <div class="col">
   <div class="eyebrow">Sekce 5 · SFT</div>
   <h2>Supervised fine-tuning</h2>
-  <p>Base model umí jen pokračovat v textu. Na instrukci neodpoví, protože nikdy neviděl konverzaci. SFT ho to naučí na úloze, kterou jde automaticky ověřit: <em>„Napiš text, ve kterém budou slova X, Y, Z.“</em> Data si notebook vyrobí sám: z nového dokumentu vybere tři slova (aspoň 5 písmen, ne stop-slova) a dokument je správná odpověď.</p>
+  <p>Base model umí jen pokračovat v textu. Na instrukci neodpoví, protože nikdy neviděl konverzaci. SFT ho to naučí na úloze, kterou jde automaticky ověřit: <em>„Napiš text, ve kterém budou slova X, Y, Z.“</em> Data si notebook vyrobí sám: z nového dokumentu vezme první věty (nejvýš 300 znaků), vybere z nich tři slova (aspoň 5 písmen, ne stop-slova) a ty věty jsou správná odpověď. Slova jsou v promptu ve stejném pořadí jako v odpovědi.</p>
+  <div class="note">
+    <p><strong>Poučení z prvního běhu:</strong> původně byla odpovědí celá webová stránka se slovy rozházenými kdekoli. Model se z toho naučil jen „napiš nějaký webový text a skonči“. Krátká odpověď, ve které slova leží hustě a ve stejném pořadí, dělá z úlohy skoro kopírování, a to se malý transformer naučit umí. Tvar SFT dat rozhoduje víc než počet kroků.</p>
+  </div>
   <p>Ztráta se počítá jen na tokenech odpovědi \(R\). Na pozice promptu dá kód cíl <code>-100</code> a <code>cross_entropy</code> je přeskočí:</p>
   <div class="math">\[\mathcal L_\text{SFT} = -\frac{1}{|R|}\sum_{t \in R} \log p_\theta(y_t \mid y_{\lt t})\]</div>
 </div>
@@ -591,7 +594,7 @@ html { scroll-behavior: smooth; }
   <figcaption>Jeden příklad v chatové šabloně (zkrácený, dělení na tokeny je ilustrativní). Přeškrtnuté tokeny jsou maskované a do ztráty nepřispívají; modře podbarvené se model učí generovat. Do ztráty patří i závěrečný <code>&lt;|endoftext|&gt;</code>: model se tak učí přestat.</figcaption>
 </figure>
 <div class="col">
-  <p>Parametry: 600 kroků, dávka 16, AdamW s LR \(10^{-4}\), krátký warmup a lineární pokles. Stejnou šablonu zapisuje <code>export_gguf.py</code> do <code>tokenizer_config.json</code>, takže LM Studio složí prompt přesně jako při tréninku.</p>
+  <p>Parametry: 1 500 kroků, dávka 32, AdamW s LR \(10^{-4}\), krátký warmup a lineární pokles. Stejnou šablonu zapisuje <code>export_gguf.py</code> do <code>tokenizer_config.json</code>, takže LM Studio složí prompt přesně jako při tréninku.</p>
 </div>
 </section>
 
@@ -601,7 +604,8 @@ html { scroll-behavior: smooth; }
   <div class="eyebrow">Sekce 6 · RL</div>
   <h2>GRPO s ověřitelnou odměnou</h2>
   <p>SFT učí napodobovat. RL optimalizuje přímo to, co chceme, tedy očekávanou odměnu. Odměnu tu počítá program, ne naučený reward model:</p>
-  <div class="math">\[r(x, y) = \frac{\#\{\text{požadovaná slova v } y\}}{3} \;-\; 0{,}5\cdot[\text{odpověď neskončila}]\]</div>
+  <div class="math">\[r(x, y) = \underbrace{\frac{1}{k}\sum_{j=1}^{k} s(w_j)}_{\text{slova}} \cdot \underbrace{\lambda(y)}_{\text{délka}} \;-\; 0{,}2\cdot[\text{odpověď neskončila}], \qquad s(w) = \begin{cases}1 & \text{přesný tvar}\\ 0{,}5 & \text{jiný tvar, shodný kmen}\\ 0 & \text{jinak}\end{cases}\]</div>
+  <p>kde \(\lambda(y) = \tfrac12\), pokud má odpověď méně než 8 slov, jinak 1. Každá část odměny zavírá jednu zkratku. Kmen dává částečný bod, protože čeština skloňuje („zahrada“ vs. „na zahradě“). Délkový faktor brání tomu, aby model jen vypsal zadaná slova. Penalizace za nedokončení je jen −0,2: v prvním běhu byla −0,5 a GRPO se pak naučilo hlavně zkracovat odpovědi, místo aby používalo slova.</p>
   <p>Gradient očekávané odměny (REINFORCE):</p>
   <div class="math">\[\nabla_\theta\, \mathbb E_{y\sim\pi_\theta}[r] = \mathbb E\big[(r - b)\,\nabla_\theta \log \pi_\theta(y \mid x)\big]\]</div>
   <p>Baseline \(b\) střední hodnotu nemění, protože \(\mathbb E[\nabla_\theta \log\pi_\theta] = \sum_y \nabla_\theta \pi_\theta(y) = \nabla_\theta 1 = 0\), ale zmenšuje rozptyl. <strong>GRPO</strong> ho volí levně: pro každý prompt vygeneruje skupinu \(G = 8\) odpovědí a advantage je odměna standardizovaná uvnitř skupiny. Klasické PPO by na to potřebovalo druhou síť (critic).</p>
@@ -613,7 +617,7 @@ html { scroll-behavior: smooth; }
     <div class="chart" id="ch-grpo"></div>
     <div class="readout" id="grpo-readout"></div>
   </div>
-  <figcaption>Ukázková skupina osmi odpovědí na jeden prompt (vymyšlené odměny). Popisek pod sloupcem je odměna \(r_i\), výška sloupce advantage \(A_i\). Odpovědi lepší než průměr skupiny dostanou kladnou advantage a jejich tokeny se posílí. Odpověď, která se nevešla do 320 tokenů („nedok.“), má odměnu o 0,5 nižší.</figcaption>
+  <figcaption>Ukázková skupina osmi odpovědí na jeden prompt (vymyšlené odměny). Popisek pod sloupcem je odměna \(r_i\), výška sloupce advantage \(A_i\). Odpovědi lepší než průměr skupiny dostanou kladnou advantage a jejich tokeny se posílí. Popisek „b. ze 3“ je součet bodů za slova; odpověď, která se nevešla do 160 tokenů, dostane −0,2.</figcaption>
 </figure>
 <div class="col">
   <h3>KL penalizace a celková ztráta</h3>
@@ -630,9 +634,10 @@ html { scroll-behavior: smooth; }
 <div class="col">
   <p>Celá ztráta, průměrovaná přes tokeny odpovědí s maskou \(m_{i,t}\) a s \(\beta = 0{,}02\):</p>
   <div class="math">\[\mathcal L_\text{GRPO} = \frac{1}{\sum m}\sum_{i,t} m_{i,t}\Big[-\min\big(r_{i,t}A_i,\ \mathrm{clip}(r_{i,t}, 0{,}8, 1{,}2)\,A_i\big) + \beta\,k_{3,i,t}\Big], \qquad r_{i,t} = \frac{\pi_\theta(y_{i,t}\mid\cdot)}{\pi_\text{old}(y_{i,t}\mid\cdot)}\]</div>
-  <p>Notebook dělá jeden gradientní krok na dávku (plně on-policy), takže \(r_{i,t} = 1\) a clipping se neuplatní. Ve vzorci zůstává, aby byl kompletní; jeho gradient je pořád \(A_i\nabla\log\pi_\theta\). Parametry: 100 kroků, 6 promptů × 8 odpovědí, LR \(2\cdot10^{-5}\).</p>
+  <p>Notebook dělá jeden gradientní krok na dávku (plně on-policy), takže \(r_{i,t} = 1\) a clipping se neuplatní. Ve vzorci zůstává, aby byl kompletní; jeho gradient je pořád \(A_i\nabla\log\pi_\theta\). Parametry: 150 kroků, 6 promptů × 8 odpovědí, LR \(2\cdot10^{-5}\).</p>
+  <p><strong>Curriculum:</strong> první třetina RL chce jen 1 slovo, druhá 2, třetí 3. Když je úloha zpočátku moc těžká, mají všechny odpovědi ve skupině odměnu 0, všechna \(A_i = 0\) a gradient je nulový. Snazší úloha dá rozptyl odměn, a tedy signál.</p>
   <div class="note">
-    <p><strong>Na co se dívat v logu:</strong> průměrná odměna a podíl „3/3 slova“ by měly růst, KL zůstat malé. Sleduj i délku odpovědí. Pokud model začne jen vypisovat ta tři slova, je to <em>reward hacking</em>: program měří přítomnost slov, ne kvalitu textu (cvičení 3).</p>
+    <p><strong>Na co se dívat v logu:</strong> průměrná odměna a podíl „vše přesně“ by měly růst, KL zůstat malé. Sleduj i délku odpovědí a čti výstupy. I nová odměna má díry: neměří kvalitu textu, jen přítomnost slov. Hledat je je cvičení 3.</p>
   </div>
 </div>
 </section>
@@ -1044,10 +1049,10 @@ function lineChart(host, o) {
 
 /* ---------- GRPO group ---------- */
 {
-  const options = [-0.5, -1 / 6, 0, 1 / 6, 1 / 3, 0.5, 2 / 3, 1];
-  let r = [1, 2 / 3, 1, 1 / 3, 2 / 3, 1 / 6, 0, 1];
+  const options = [-0.2, 0, 1 / 6, 1 / 3, 0.5, 2 / 3, 5 / 6, 1];
+  let r = [1, 5 / 6, 2 / 3, 1 / 3, 1, 0.5, -0.2, 2 / 3];
   const host = document.getElementById('ch-grpo');
-  const lab = v => { const map = { '-0.5': '−0,5', '-0.17': '−⅙', '0': '0', '0.17': '⅙', '0.33': '⅓', '0.5': '½', '0.67': '⅔', '1': '1' }; return map[String(Math.round(v * 100) / 100)] ?? nf(v); };
+  const lab = v => { const map = { '-0.2': '−0,2', '0': '0', '0.17': '⅙', '0.33': '⅓', '0.5': '½', '0.67': '⅔', '0.83': '⅚', '1': '1' }; return map[String(Math.round(v * 100) / 100)] ?? nf(v); };
   const draw = () => {
     const G = r.length, mean = r.reduce((a, b) => a + b, 0) / G;
     const std = Math.sqrt(r.reduce((a, b) => a + (b - mean) ** 2, 0) / (G - 1));
@@ -1073,8 +1078,7 @@ function lineChart(host, o) {
       }
       T(svg, x0 + w / 2, a >= 0 ? y(a) - 6 : y(a) + 14, (a >= 0 ? '+' : '−') + nf(Math.abs(a)), { 'text-anchor': 'middle' });
       T(svg, x0 + w / 2, H - m.b + 18, `r${'₁₂₃₄₅₆₇₈'[i]} = ${lab(r[i])}`, { 'text-anchor': 'middle', class: 'lbl' });
-      const fin = Math.abs(r[i] * 3 - Math.round(r[i] * 3)) < 1e-6, hits = Math.round((fin ? r[i] : r[i] + 0.5) * 3);
-      T(svg, x0 + w / 2, H - m.b + 34, fin ? `${hits}/3 slova` : `${hits}/3, nedok.`, { 'text-anchor': 'middle' });
+      T(svg, x0 + w / 2, H - m.b + 34, r[i] < 0 ? 'nedokončeno' : `${nf(r[i] * 3, 1)} b. ze 3`, { 'text-anchor': 'middle' });
       const hit = S('rect', { x: x0 - 10, y: m.t, width: bw, height: H - m.t - 12, fill: 'transparent', style: 'cursor:pointer', tabindex: 0, role: 'button', 'aria-label': `odpověď ${i + 1}, změnit odměnu` }, svg);
       const cycle = () => { r[i] = options[(options.indexOf(options.reduce((p, o) => Math.abs(o - r[i]) < Math.abs(p - r[i]) ? o : p)) + 1) % options.length]; draw(); };
       hit.addEventListener('click', cycle);

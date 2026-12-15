@@ -11,3 +11,6 @@ llama.cpp/
 .ipynb_checkpoints/
 .DS_Store
 __pycache__/
+
+# stažené modely z Colabu
+models/
