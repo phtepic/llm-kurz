@@ -27,5 +27,17 @@ Lekce 2 je záměrně „napřed“: ukazuje, kam se kurz míří, a spoustu vě
 
 Odkaz vždy otevře aktuální verzi z větve `main`. Vlastní úpravy si v Colabu ulož přes `File → Save a copy in Drive` nebo `Save a copy in GitHub`.
 
+## Spuštění modelu z lekce 2 v LM Studiu
+Architektura z lekce 2 je shodná s Qwen3, takže model jde převést do GGUF a pustit v LM Studiu (nebo Ollamě / llama.cpp). Stáhni z Colabu `rl.pt` a `tokenizer.json` (poslední buňka sekce 6), pak:
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install torch transformers safetensors sentencepiece numpy
+python export_gguf.py ~/Downloads/rl.pt ~/Downloads/tokenizer.json   # → llm-kurz.gguf (naklonuje si llama.cpp)
+~/.lmstudio/bin/lms import llm-kurz.gguf --user-repo llm-kurz/moderni-llm
+```
+
+V LM Studiu pak model vyber a napiš např. *„Napiš text, ve kterém budou slova: kočka, zahrada, sluníčko“* — nic jiného model neumí. Kontext je jen 512 tokenů.
+
 ## Předpoklady
 Python, základy lineární algebry, pravděpodobnosti a derivací. PyTorch se učí za pochodu.

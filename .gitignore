@@ -2,5 +2,11 @@
 *.pt
 input.txt
 
+# výstupy export_gguf.py
+*.gguf
+hf_model/
+llama.cpp/
+.venv/
+
 .ipynb_checkpoints/
 .DS_Store
