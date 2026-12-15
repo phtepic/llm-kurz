@@ -204,7 +204,16 @@ pre.code {
   background: var(--code-bg); border-radius: 8px; padding: 0.9rem 1rem; overflow-x: auto;
   font-family: var(--f-mono); font-size: 0.8rem; line-height: 1.55; margin: 1rem 0;
 }
-footer { margin-top: 4rem; font-size: 0.85rem; color: var(--muted); }
+footer { margin-top: 2.5rem; font-size: 0.85rem; color: var(--muted); }
+.cta { margin-top: 3.5rem; padding: 1.5rem 1.5rem 1.6rem; border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 12px; }
+.cta h3 { margin-top: 0; }
+.cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1rem; }
+.btn {
+  display: inline-block; padding: 0.65rem 1.15rem; border-radius: 8px; text-decoration: none; font-weight: 600;
+  background: var(--accent); color: var(--surface); border: 1px solid var(--accent);
+}
+.btn.ghost { background: transparent; color: var(--accent); }
+.btn:hover, .btn:focus-visible { filter: brightness(1.1); outline: 2px solid var(--accent); outline-offset: 2px; }
 
 @media (max-width: 860px) {
   .page { grid-template-columns: minmax(0, 1fr); gap: 0; }
@@ -679,7 +688,15 @@ html { scroll-behavior: smooth; }
     </tbody>
   </table></div>
 </div>
-<footer class="col">Notebook: <a href="https://colab.research.google.com/github/phtepic/llm-kurz/blob/main/02_moderni_llm.ipynb">02_moderni_llm.ipynb v Colabu</a> · repozitář <a href="https://github.com/phtepic/llm-kurz">github.com/phtepic/llm-kurz</a></footer>
+<div class="col cta">
+  <h3>Vyzkoušej si to sám</h3>
+  <p>Celý notebook běží zdarma v Google Colabu na grafické kartě T4, zhruba 40–50 minut. V menu zvol <strong>Runtime → Change runtime type → T4 GPU</strong> a pak <strong>Runtime → Run all</strong>.</p>
+  <div class="cta-row">
+    <a class="btn" href="https://colab.research.google.com/github/phtepic/llm-kurz/blob/main/02_moderni_llm.ipynb">Otevřít lekci 2 v Colabu</a>
+    <a class="btn ghost" href="https://github.com/phtepic/llm-kurz">Kód na GitHubu</a>
+  </div>
+</div>
+<footer class="col">llm-kurz · lekce 2 · <a href="https://github.com/phtepic/llm-kurz">github.com/phtepic/llm-kurz</a></footer>
 </section>
 </main>
 </div>
