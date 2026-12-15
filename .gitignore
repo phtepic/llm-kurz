@@ -1,0 +1,6 @@
+# data a natrénované modely (stahují se / vznikají v notebooku)
+*.pt
+input.txt
+
+.ipynb_checkpoints/
+.DS_Store
