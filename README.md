@@ -11,6 +11,8 @@ Série Jupyter notebooků pro Google Colab, ve kterých stavíme jazykové model
 
 Lekce 2 je záměrně „napřed“: ukazuje, kam se kurz míří, a spoustu věcí jen použije. Další lekce je postupně rozeberou do hloubky.
 
+**Vizuální průvodce k lekci 2:** [`02_moderni_llm.html`](02_moderni_llm.html) — diagramy, interaktivní grafy (BPE, RoPE, top-p, Newton–Schulz, WSD, GRPO) a matematika. Stáhni a otevři v prohlížeči (potřebuje internet kvůli fontům a MathJaxu).
+
 ### Plánované doučovací lekce
 - Tokenizace: BPE od nuly
 - Efektivita tréninku: FLOPs, MFU, roofline, `torch.compile`, FlashAttention, distribuovaný trénink
