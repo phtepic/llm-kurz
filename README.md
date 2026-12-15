@@ -7,14 +7,18 @@ Série Jupyter notebooků pro Google Colab, ve kterých stavíme jazykové model
 | # | Téma | Otevřít |
 |---|---|---|
 | 1 | **Vlastní GPT od nuly** — tokenizace po znacích, self-attention, Transformer blok, trénink (AdamW, LR plán, mixed precision), generování, vizualizace attention | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/phtepic/llm-kurz/blob/main/01_gpt_od_nuly.ipynb) |
+| 2 | **Moderní LLM: celá pipeline v malém** *(cílový stav)* — český web (FineWeb-2), vlastní BPE tokenizer, architektura à la Llama/Qwen (RMSNorm, RoPE, GQA, QK-norm, SwiGLU, volitelně MoE), Muon + WSD, `torch.compile`, KV cache, top-p, SFT s chatovou šablonou, RL s ověřitelnou odměnou (GRPO) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/phtepic/llm-kurz/blob/main/02_moderni_llm.ipynb) |
 
-### Plánované lekce
-2. Tokenizace: BPE od nuly
-3. Reprodukce GPT-2 124M, efektivita tréninku (FLOPs, MFU, `torch.compile`)
-4. Moderní architektura: RoPE, RMSNorm, SwiGLU, GQA
-5. Post-training: SFT, LoRA, RLHF / DPO
-6. Inference: KV cache, kvantizace, speculative decoding
-7. Evaluace, škálovací zákony, interpretabilita
+Lekce 2 je záměrně „napřed“: ukazuje, kam se kurz míří, a spoustu věcí jen použije. Další lekce je postupně rozeberou do hloubky.
+
+### Plánované doučovací lekce
+- Tokenizace: BPE od nuly
+- Efektivita tréninku: FLOPs, MFU, roofline, `torch.compile`, FlashAttention, distribuovaný trénink
+- Architektura do hloubky: RoPE a prodlužování kontextu, normalizace, GQA/MLA, MoE
+- Optimalizace: Adam vs. Muon, LR plány, škálovací zákony
+- Post-training: SFT, LoRA, RLHF/PPO, DPO, GRPO
+- Inference: KV cache, kvantizace, speculative decoding
+- Evaluace a interpretabilita
 
 ## Jak spustit
 1. Klikni na **Open in Colab** u lekce.
