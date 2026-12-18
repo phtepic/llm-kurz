@@ -13,6 +13,11 @@ Lekce 2 je záměrně „napřed“: ukazuje, kam se kurz míří, a spoustu vě
 
 **Vizuální průvodce k lekci 2:** [phtepic.github.io/llm-kurz/02_moderni_llm.html](https://phtepic.github.io/llm-kurz/02_moderni_llm.html) — diagramy, interaktivní grafy (BPE, RoPE, top-p, Newton–Schulz, WSD, GRPO) a matematika. English version: [Modern LLM in Miniature](https://phtepic.github.io/llm-kurz/en/02_modern_llm.html).
 
+### Nástroje
+[phtepic.github.io/llm-kurz/nastroje](https://phtepic.github.io/llm-kurz/nastroje/) (kód ve složce [`nastroje/`](nastroje/)):
+- **[Hřiště s modelem](https://phtepic.github.io/llm-kurz/nastroje/hriste.html)** — natrénovaný model z lekce 2 běží přímo v prohlížeči (čistý JavaScript, bez serveru). Ukazuje kandidáty a pravděpodobnosti každého tokenu, entropii, attention a vliv nastavení vzorkování; porovná base/SFT/RL. Načte složku `hf_model/`, kterou vytvoří `export_gguf.py`.
+- **[Kalkulačka tréninku](https://phtepic.github.io/llm-kurz/nastroje/kalkulacka.html)** — čas, paměť GPU, elektřina a cena tréninku nebo doladění (pretrain, LoRA, QLoRA, inference) na kartách od RTX 3060 po H100.
+
 ### Plánované doučovací lekce
 - Tokenizace: BPE od nuly
 - Efektivita tréninku: FLOPs, MFU, roofline, `torch.compile`, FlashAttention, distribuovaný trénink

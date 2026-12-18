@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>Hřiště s modelem</title>
+<meta name="claude:search" content="Interaktivní hřiště pro malý jazykový model z kurzu llm-kurz. Načteš vlastní natrénovaný model, napíšeš prompt a sleduješ generování token po tokenu: pravděpodobnosti kandidátů, entropii, vliv teploty, top-k, top-p a penalizace opakování a mapy attention. Podobné LM Studiu nebo OpenAI Playgroundu, ale s pohledem dovnitř modelu.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: ovládání vlevo (sloupec 300px), vpravo prompt → tokeny → inspektor; na telefonu pod sebou. */
+:root {
+  --bg: #f5f6f8; --surface: #ffffff; --ink: #151a23; --muted: #5a6373; --rule: #dde1e8; --code-bg: #eceff4;
+  --accent: #2753c9; --accent-soft: #e5ecfa; --s1: #257de0; --s2: #f47230; --neutral: #a3abb8; --err: #c0262d;
+  --f-display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --f-body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --heat: 39, 83, 201;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1116; --surface: #161a22; --ink: #e7eaf0; --muted: #9aa3b2; --rule: #2a303b; --code-bg: #1d222c;
+    --accent: #86a2f4; --accent-soft: #1c2541; --s1: #338ced; --s2: #e76624; --neutral: #5d6676; --err: #ff7a7f;
+    --heat: 134, 162, 244; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1116; --surface: #161a22; --ink: #e7eaf0; --muted: #9aa3b2; --rule: #2a303b; --code-bg: #1d222c;
+  --accent: #86a2f4; --accent-soft: #1c2541; --s1: #338ced; --s2: #e76624; --neutral: #5d6676; --err: #ff7a7f;
+  --heat: 134, 162, 244; color-scheme: dark;
+}
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+body { font-variant-ligatures: none; margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 var(--f-body); overflow-x: clip;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 2rem 4rem; }
+header { display: grid; gap: 0.4rem; margin-bottom: 1.5rem; }
+.top { display: flex; justify-content: space-between; gap: 0.5rem 1rem; flex-wrap: wrap; align-items: center; }
+.crumb { font-size: 0.85rem; color: var(--muted); }
+.crumb a { color: var(--accent); }
+h1 { font: 700 clamp(2rem, 4vw, 2.8rem)/1.05 var(--f-display); margin: 0; letter-spacing: -0.02em; }
+h2 { font: 600 1.05rem/1.2 var(--f-display); margin: 0 0 0.6rem; }
+.lede { color: var(--muted); max-width: 60rem; margin: 0; }
+.grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 1rem; }
+aside { display: grid; gap: 1rem; position: sticky; top: 1rem; }
+main { display: grid; gap: 1rem; }
+label.row { display: grid; grid-template-columns: 1fr auto; gap: 0.2rem 0.5rem; align-items: center; font-size: 0.88rem; color: var(--muted); margin-top: 0.6rem; }
+label.row input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); height: 28px; }
+label.row output { font-family: var(--f-mono); color: var(--ink); font-size: 0.85rem; }
+.hint { font-size: 0.8rem; color: var(--muted); margin: 0.15rem 0 0; }
+button, .btn { font: 500 0.9rem var(--f-body); min-height: 40px; padding: 0.45rem 0.9rem; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--accent); background: var(--accent); color: var(--surface); }
+button.ghost, .btn.ghost { background: transparent; color: var(--accent); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.presets { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.presets button { min-height: 34px; padding: 0.25rem 0.65rem; font-size: 0.82rem; background: transparent; color: var(--accent); }
+.presets button[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); }
+select, input[type=number], textarea { font: 16px var(--f-body); color: var(--ink); background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 0.45rem 0.6rem; width: 100%; }
+textarea { min-height: 90px; resize: vertical; font-family: var(--f-body); }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: transparent; color: var(--muted); min-height: 36px; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--surface); }
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.75rem; }
+.models { display: grid; gap: 0.4rem; margin: 0.6rem 0; }
+.model { display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.6rem; border: 1px solid var(--rule); border-radius: 8px; cursor: pointer; font-size: 0.9rem; }
+.model[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.model small { color: var(--muted); margin-left: auto; font-family: var(--f-mono); font-size: 0.72rem; }
+.drop { border: 1.5px dashed var(--rule); border-radius: 10px; padding: 0.8rem; text-align: center; font-size: 0.85rem; color: var(--muted); }
+.drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.filebtns { display: flex; gap: 0.4rem; flex-wrap: wrap; justify-content: center; margin-top: 0.5rem; }
+.filebtns label { font-size: 0.85rem; }
+input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.status { font-size: 0.82rem; color: var(--muted); min-height: 1.2em; margin-top: 0.4rem; }
+.status.err { color: var(--err); }
+.tokens { font-family: var(--f-mono); font-size: 0.86rem; line-height: 2; display: flex; flex-wrap: wrap; gap: 3px 2px; min-height: 3rem; }
+.chip { padding: 0 0.28rem; border-radius: 4px; cursor: pointer; white-space: pre; border: 1px solid transparent; background: rgba(var(--heat), var(--a, 0)); }
+.chip.prompt { color: var(--muted); }
+.chip.special { border-color: var(--accent); color: var(--accent); }
+.chip.sel { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.chip .sp { opacity: 0.35; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; align-items: center; font-size: 0.8rem; color: var(--muted); margin-top: 0.75rem; }
+.ramp { display: inline-block; width: 90px; height: 10px; border-radius: 3px; background: linear-gradient(90deg, rgba(var(--heat), 0.04), rgba(var(--heat), 0.75)); vertical-align: middle; margin: 0 0.35rem; }
+.stats { display: flex; flex-wrap: wrap; gap: 0.3rem 1.4rem; font-size: 0.85rem; color: var(--muted); margin-top: 0.6rem; font-variant-numeric: tabular-nums; }
+.stats b { color: var(--ink); font-family: var(--f-mono); font-weight: 500; }
+.insp { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 1.25rem; }
+.cand { display: grid; grid-template-columns: 7.5rem 1fr 3.4rem 3.4rem; gap: 0.5rem; align-items: center; font-size: 0.82rem; padding: 0.22rem 0.3rem; border-radius: 6px; }
+.cand.head { color: var(--muted); font-size: 0.75rem; }
+.cand.pick { cursor: pointer; }
+.cand.pick:hover, .cand.pick:focus-visible { background: var(--accent-soft); outline: none; }
+.cand.chosen { background: var(--accent-soft); }
+.cand .t { font-family: var(--f-mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.cand .n { text-align: right; font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+.bars { display: grid; gap: 2px; }
+.bars i { display: block; height: 6px; border-radius: 3px; }
+.bars i.raw { background: var(--neutral); }
+.bars i.fin { background: var(--accent); }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.8rem; font-size: 0.86rem; margin-bottom: 0.8rem; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; font-family: var(--f-mono); }
+.attnctl { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.attnctl select { width: auto; }
+svg.spark { width: 100%; height: 80px; display: block; cursor: crosshair; }
+svg.spark path.l { fill: none; stroke: var(--accent); stroke-width: 1.6; }
+svg.spark path.a { fill: var(--accent-soft); }
+svg.spark line.m { stroke: var(--ink); stroke-width: 1; }
+svg.spark text { fill: var(--muted); font: 11px var(--f-body); }
+.empty { display: grid; gap: 0.6rem; color: var(--muted); font-size: 0.92rem; }
+.empty ol { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.3rem; }
+code { font-family: var(--f-mono); font-size: 0.85em; background: var(--code-bg); padding: 0.05em 0.35em; border-radius: 4px; overflow-wrap: anywhere; }
+.compare { display: grid; gap: 0.75rem; }
+.cmp { border-top: 1px solid var(--rule); padding-top: 0.6rem; }
+.cmp h3 { font: 600 0.9rem var(--f-display); margin: 0 0 0.25rem; display: flex; gap: 0.8rem; flex-wrap: wrap; }
+.cmp h3 span { font: 400 0.8rem var(--f-mono); color: var(--muted); }
+.cmp p { margin: 0; white-space: pre-wrap; font-size: 0.92rem; }
+.note { font-size: 0.82rem; color: var(--muted); }
+@media (max-width: 900px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  aside { position: static; }
+  .insp { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="top">
+    <div class="crumb"><a href="../02_moderni_llm.html">llm-kurz · lekce 2</a> · <a href="index.html">nástroje</a></div>
+    <div class="crumb"><a href="kalkulacka.html">Kalkulačka tréninku →</a></div>
+  </div>
+  <h1>Hřiště s modelem</h1>
+  <p class="lede">Načti model z lekce 2 a sleduj, jak generuje token po tokenu: z jakých kandidátů vybírá, jak jistý si je, kam se dívá attention a co s výběrem dělají teplota, top-k, top-p a penalizace opakování. Model běží přímo v tvém prohlížeči a soubory nikam neodcházejí.</p>
+</header>
+
+<div class="grid">
+<aside>
+  <section class="panel" aria-labelledby="h-model">
+    <h2 id="h-model">Model</h2>
+    <div class="models" id="models"></div>
+    <div class="drop" id="drop">
+      Přetáhni sem složku modelu, nebo vyber soubory <code>model.safetensors</code>, <code>config.json</code> a <code>tokenizer.json</code>.
+      <div class="filebtns">
+        <label class="btn ghost" for="pick-dir">Vybrat složku</label>
+        <label class="btn ghost" for="pick-files">Vybrat soubory</label>
+      </div>
+      <input type="file" id="pick-dir" webkitdirectory multiple>
+      <input type="file" id="pick-files" multiple accept=".json,.safetensors">
+    </div>
+    <div class="status" id="status" role="status"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-samp">
+    <h2 id="h-samp">Vzorkování</h2>
+    <div class="presets" id="presets">
+      <button type="button" data-p="notebook">Notebook</button>
+      <button type="button" data-p="greedy">Hladové</button>
+      <button type="button" data-p="lms">LM Studio</button>
+      <button type="button" data-p="wild">Divoké</button>
+    </div>
+    <label class="row" for="temp">teplota τ <output id="temp-o"></output><input type="range" id="temp" min="0" max="2" step="0.05" value="0.7"></label>
+    <label class="row" for="topk">top-k <output id="topk-o"></output><input type="range" id="topk" min="0" max="200" step="1" value="0"></label>
+    <label class="row" for="topp">top-p <output id="topp-o"></output><input type="range" id="topp" min="0.05" max="1" step="0.01" value="0.95"></label>
+    <label class="row" for="minp">min-p <output id="minp-o"></output><input type="range" id="minp" min="0" max="0.5" step="0.01" value="0"></label>
+    <label class="row" for="rep">penalizace opakování <output id="rep-o"></output><input type="range" id="rep" min="1" max="2" step="0.01" value="1"></label>
+    <label class="row" for="maxnew">max. nových tokenů <output id="maxnew-o"></output><input type="range" id="maxnew" min="10" max="400" step="10" value="120"></label>
+    <label class="row" for="seed">semínko náhody <output></output><input type="number" id="seed" value="42" min="0" step="1" inputmode="numeric"></label>
+    <p class="hint">Teplota 0 = vždy nejpravděpodobnější token. Top-k 0 a top-p 1 = bez ořezu. Stejné semínko dá při stejném nastavení stejný text.</p>
+  </section>
+</aside>
+
+<main>
+  <section class="panel" aria-labelledby="h-prompt">
+    <div class="top">
+      <h2 id="h-prompt">Prompt</h2>
+      <div class="seg" role="group" aria-label="Režim">
+        <button type="button" id="mode-chat" aria-pressed="true">Chat</button>
+        <button type="button" id="mode-comp" aria-pressed="false">Doplňování textu</button>
+      </div>
+    </div>
+    <textarea id="prompt" aria-label="Prompt">Napiš text, ve kterém budou slova: kočka, zahrada, sluníčko</textarea>
+    <p class="hint" id="mode-hint"></p>
+    <div class="actions">
+      <button type="button" id="go" disabled>Generovat</button>
+      <button type="button" id="stop" class="ghost" disabled>Zastavit</button>
+      <button type="button" id="cmp" class="ghost" disabled>Porovnat všechny modely</button>
+      <button type="button" id="copy" class="ghost" disabled>Kopírovat text</button>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-out">
+    <div class="top">
+      <h2 id="h-out">Výstup po tokenech</h2>
+      <div class="seg" role="group" aria-label="Obarvení tokenů">
+        <button type="button" id="col-prob" aria-pressed="true">Jistota modelu</button>
+        <button type="button" id="col-attn" aria-pressed="false">Attention</button>
+      </div>
+    </div>
+    <div id="out-empty" class="empty">
+      <p>Zatím není načtený žádný model. Postup:</p>
+      <ol>
+        <li>Natrénuj lekci 2 v Colabu a stáhni <code>rl.pt</code> (případně <code>base.pt</code>, <code>sft.pt</code>) a <code>tokenizer.json</code>.</li>
+        <li>Převeď je skriptem z repa: <code>python export_gguf.py rl.pt tokenizer.json</code>. Vznikne složka <code>hf_model/</code>; samotný převod do GGUF k tomu není potřeba.</li>
+        <li>Přetáhni složku <code>hf_model/</code> do pole vlevo. Načíst můžeš víc modelů a pak je porovnat.</li>
+      </ol>
+      <p>Pak klikni na <b>Generovat</b> a na libovolný token: uvidíš, z čeho model vybíral.</p>
+    </div>
+    <div class="tokens" id="tokens" aria-live="polite"></div>
+    <div class="legend" id="legend"></div>
+    <div class="stats" id="stats"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-insp" id="insp-panel" hidden>
+    <h2 id="h-insp">Inspektor tokenu</h2>
+    <div class="insp">
+      <div>
+        <dl class="kv" id="tok-info"></dl>
+        <div id="cands"></div>
+        <p class="note" id="cand-note"></p>
+      </div>
+      <div>
+        <h2>Entropie po pozicích</h2>
+        <svg class="spark" id="spark" role="img" aria-label="Entropie rozdělení modelu na každé pozici"></svg>
+        <p class="note">Vysoká entropie = model váhá mezi mnoha tokeny. Klikni do grafu pro výběr pozice.</p>
+        <h2 style="margin-top:1rem">Attention vybraného tokenu</h2>
+        <div class="attnctl">
+          <label for="layer">vrstva</label><select id="layer"></select>
+          <label for="head">hlava</label><select id="head"></select>
+        </div>
+        <p class="note">Přepni obarvení na <b>Attention</b>: předchozí tokeny se podbarví podle toho, kolik pozornosti jim vybraný token věnuje.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-cmp" id="cmp-panel" hidden>
+    <h2 id="h-cmp">Srovnání modelů</h2>
+    <p class="note">Stejný prompt, stejné nastavení i semínko. Perplexita je spočítaná z pravděpodobností, které model dal vlastním tokenům.</p>
+    <div class="compare" id="compare"></div>
+  </section>
+</main>
+</div>
+</div>
+
+<script src="core.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const nf = (v, d = 2) => v.toLocaleString('cs-CZ', { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = v => v >= 0.995 ? '100 %' : v < 0.0005 ? '<0,1 %' : nf(v * 100, v < 0.1 ? 1 : 0) + ' %';
+const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const models = [];
+let active = -1, run = null, sel = -1, colorMode = 'prob', mode = 'chat', busy = false;
+
+/* ---------- nastavení vzorkování ---------- */
+const sliders = { temp: v => nf(+v), topk: v => +v === 0 ? 'vypnuto' : v, topp: v => nf(+v), minp: v => +v === 0 ? 'vypnuto' : nf(+v), rep: v => +v === 1 ? 'vypnuto' : nf(+v), maxnew: v => v };
+const PRESETS = {
+  notebook: { temp: 0.7, topk: 0, topp: 0.95, minp: 0, rep: 1 },
+  greedy: { temp: 0, topk: 0, topp: 1, minp: 0, rep: 1 },
+  lms: { temp: 0.8, topk: 40, topp: 0.95, minp: 0.05, rep: 1.1 },
+  wild: { temp: 1.3, topk: 0, topp: 1, minp: 0, rep: 1 },
+};
+function syncOutputs() {
+  for (const [id, f] of Object.entries(sliders)) $(id + '-o').textContent = f($(id).value);
+  const cur = opts();
+  for (const b of $('presets').querySelectorAll('button')) {
+    const p = PRESETS[b.dataset.p];
+    b.setAttribute('aria-pressed', String(Object.entries(p).every(([k, v]) => Math.abs(cur[{ temp: 'temperature', topk: 'topK', topp: 'topP', minp: 'minP', rep: 'repeatPenalty' }[k]] - v) < 1e-9)));
+  }
+}
+function opts() {
+  return { temperature: +$('temp').value, topK: +$('topk').value, topP: +$('topp').value, minP: +$('minp').value, repeatPenalty: +$('rep').value, repeatLastN: 64 };
+}
+for (const id of Object.keys(sliders)) $(id).addEventListener('input', syncOutputs);
+$('presets').addEventListener('click', e => {
+  const p = PRESETS[e.target.dataset?.p];
+  if (!p) return;
+  for (const [k, v] of Object.entries(p)) $(k).value = v;
+  syncOutputs();
+});
+
+/* ---------- režim ---------- */
+function setMode(m) {
+  mode = m;
+  $('mode-chat').setAttribute('aria-pressed', String(m === 'chat'));
+  $('mode-comp').setAttribute('aria-pressed', String(m === 'comp'));
+  $('mode-hint').textContent = m === 'chat'
+    ? 'Prompt se obalí chatovou šablonou <|user|>…<|assistant|> jako při SFT. Generování skončí na <|endoftext|>.'
+    : 'Model dostane text tak, jak je, a pokračuje v něm. Nejlépe to ukazuje base model.';
+}
+$('mode-chat').addEventListener('click', () => setMode('chat'));
+$('mode-comp').addEventListener('click', () => setMode('comp'));
+
+/* ---------- načítání modelů ---------- */
+function status(msg, err) { $('status').textContent = msg; $('status').className = 'status' + (err ? ' err' : ''); }
+async function readEntry(entry, path, out) {
+  if (entry.isFile) { const f = await new Promise((res, rej) => entry.file(res, rej)); out.push({ f, rel: path + f.name }); return; }
+  const rd = entry.createReader();
+  let batch;
+  do {
+    batch = await new Promise((res, rej) => rd.readEntries(res, rej));
+    for (const e of batch) await readEntry(e, path + entry.name + '/', out);
+  } while (batch.length);
+}
+async function loadFiles(list) {
+  const groups = new Map();
+  for (const { f, rel } of list) {
+    const dir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
+    if (!groups.has(dir)) groups.set(dir, {});
+    const g = groups.get(dir);
+    if (f.name.endsWith('.safetensors')) g.st = f; else if (f.name === 'config.json') g.cfg = f; else if (f.name === 'tokenizer.json') g.tok = f;
+  }
+  let loaded = 0;
+  for (const [dir, g] of groups) {
+    if (!g.st && !g.cfg && !g.tok) continue;
+    const label = dir ? dir.split('/').pop() : 'model ' + (models.length + 1);
+    const missing = [!g.st && 'model.safetensors', !g.cfg && 'config.json', !g.tok && 'tokenizer.json'].filter(Boolean);
+    if (missing.length) { status(`„${label}“: chybí ${missing.join(', ')}. Vyber všechny tři soubory najednou.`, true); continue; }
+    try {
+      status(`Načítám „${label}“ (${nf(g.st.size / 1e6, 0)} MB)…`);
+      const [buf, cfg, tj] = await Promise.all([g.st.arrayBuffer(), g.cfg.text().then(JSON.parse), g.tok.text().then(JSON.parse)]);
+      if (cfg.num_experts || cfg.num_local_experts) throw new Error('modely s MoE hřiště neumí');
+      const model = new Model(cfg, parseSafetensors(buf)), tok = new Tokenizer(tj);
+      let name = label, n = 2;
+      while (models.some(m => m.name === name)) name = `${label} (${n++})`;
+      models.push({ name, model, tok });
+      loaded++;
+    } catch (e) { status(`„${label}“ se nepodařilo načíst: ${e.message}`, true); return; }
+  }
+  if (loaded) { active = models.length - 1; status(`Načteno: ${loaded} ${loaded === 1 ? 'model' : loaded < 5 ? 'modely' : 'modelů'}.`); }
+  renderModels();
+}
+function renderModels() {
+  $('models').innerHTML = models.map((m, i) =>
+    `<div class="model" role="button" tabindex="0" data-i="${i}" aria-pressed="${i === active}">${esc(m.name)}<small>${nf(m.model.nParams / 1e6, 1)} M</small></div>`).join('');
+  $('go').disabled = busy || active < 0;
+  $('cmp').disabled = busy || models.length < 2;
+  $('out-empty').hidden = models.length > 0;
+  if (active >= 0) {
+    const m = models[active].model;
+    $('layer').innerHTML = '<option value="avg">průměr</option>' + Array.from({ length: m.L }, (_, i) => `<option value="${i}">${i + 1}</option>`).join('');
+    $('head').innerHTML = '<option value="avg">průměr</option>' + Array.from({ length: m.nh }, (_, i) => `<option value="${i}">${i + 1}</option>`).join('');
+    const hasChat = models[active].tok.special.has('<|user|>') && models[active].tok.special.has('<|assistant|>');
+    $('mode-chat').disabled = !hasChat;
+    if (!hasChat) setMode('comp');
+  }
+}
+$('models').addEventListener('click', e => { const el = e.target.closest('.model'); if (el && !busy) { active = +el.dataset.i; renderModels(); } });
+$('models').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('model')) { e.preventDefault(); e.target.click(); } });
+for (const id of ['pick-dir', 'pick-files']) $(id).addEventListener('change', e => {
+  loadFiles([...e.target.files].map(f => ({ f, rel: f.webkitRelativePath || f.name })));
+  e.target.value = '';
+});
+const drop = $('drop');
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', async e => {
+  e.preventDefault(); drop.classList.remove('over');
+  const out = [];
+  const entries = [...e.dataTransfer.items].map(it => it.webkitGetAsEntry?.()).filter(Boolean);
+  if (entries.length) { for (const en of entries) await readEntry(en, '', out); }
+  else for (const f of e.dataTransfer.files) out.push({ f, rel: f.name });
+  loadFiles(out);
+});
+
+/* ---------- generování ---------- */
+function topCands(d, n = 12) {
+  return d.order.slice(0, n).map(i => ({ id: i, raw: d.raw[i], fin: d.final[i] }));
+}
+function promptIds(tok) {
+  const text = $('prompt').value;
+  if (mode === 'chat') return [tok.special.get('<|user|>'), ...tok.encode(text), tok.special.get('<|assistant|>')];
+  return tok.encode(text);
+}
+const pause = () => new Promise(r => setTimeout(r, 0));
+
+async function startRun(branch) {
+  const M = models[active];
+  if (!branch) {
+    const ids = promptIds(M.tok);
+    if (!ids.length) { status('Prompt je prázdný.', true); return; }
+    if (ids.length >= M.model.T) { status(`Prompt má ${ids.length} tokenů, model zvládne nejvýš ${M.model.T}.`, true); return; }
+    run = { M, recs: [], cache: M.model.newCache(), rand: mulberry32(+$('seed').value || 0), opts: opts(), pending: null, nPrompt: ids.length, t0: 0, tGen: 0 };
+    sel = -1; $('tokens').innerHTML = '';
+    for (const id of ids) {
+      const d = run.pending ? sampleDist(run.pending, run.opts, run.recs.map(r => r.id)) : null;
+      push({ id, prompt: true, d });
+    }
+  }
+  setBusy(true);
+  run.stop = false;
+  const eot = M.tok.special.get('<|endoftext|>');
+  const maxNew = +$('maxnew').value;
+  const t0 = performance.now(); let made = 0;
+  while (!run.stop && run.recs.length - run.nPrompt < maxNew && run.cache.pos < M.model.T) {
+    const d = sampleDist(run.pending, run.opts, run.recs.map(r => r.id));
+    const id = drawFrom(d.final, run.rand);
+    push({ id, prompt: false, d });
+    made++;
+    if (id === eot) break;
+    if (made % 2 === 0) { renderStats(performance.now() - t0, made); await pause(); }
+  }
+  run.tGen += performance.now() - t0; run.made = (run.made || 0) + made;
+  setBusy(false);
+  renderStats();
+  if (sel < 0) select(run.recs.length - 1);
+}
+// Přidá token: zapamatuje si rozdělení, ze kterého pochází, a pustí ho modelem (KV cache + attention).
+function push({ id, prompt, d }) {
+  const M = run.M, rec = { id, prompt, pRaw: d ? d.raw[id] : null, pFin: d && !prompt ? d.final[id] : null, ent: d ? d.entropy : null, cands: d ? topCands(d) : null, kept: d ? d.kept : null };
+  if (run.cache.pos < M.model.T) {
+    const r = M.model.step(id, run.cache, true);
+    rec.attn = r.attn; run.pending = r.logits;
+  }
+  run.recs.push(rec);
+  appendChip(run.recs.length - 1);
+}
+function setBusy(b) {
+  busy = b;
+  $('go').disabled = b || active < 0; $('stop').disabled = !b; $('cmp').disabled = b || models.length < 2; $('copy').disabled = b || !run;
+  for (const el of document.querySelectorAll('.model')) el.style.pointerEvents = b ? 'none' : '';
+}
+$('go').addEventListener('click', () => startRun(false));
+$('stop').addEventListener('click', () => { if (run) run.stop = true; });
+$('copy').addEventListener('click', async () => {
+  if (!run) return;
+  const text = run.M.tok.decode(run.recs.filter(r => !r.prompt && !run.M.tok.specialIds.has(r.id)).map(r => r.id));
+  try { await navigator.clipboard.writeText(text); status('Text odpovědi je zkopírovaný.'); }
+  catch { status('Kopírování prohlížeč nepovolil.', true); }
+});
+
+/* ---------- vykreslení tokenů ---------- */
+function chipHTML(i) {
+  const r = run.recs[i], tok = run.M.tok, special = tok.specialIds.has(r.id);
+  let label = tok.tokenLabel(r.id);
+  label = special ? esc(label) : esc(label).replace(/ /g, '<span class="sp">·</span>').replace(/\n/g, '<span class="sp">↵</span>');
+  return `<span class="chip${r.prompt ? ' prompt' : ''}${special ? ' special' : ''}" tabindex="0" data-i="${i}">${label || '∅'}</span>`;
+}
+function appendChip(i) { $('tokens').insertAdjacentHTML('beforeend', chipHTML(i)); colorChip(i); }
+function colorChip(i) {
+  const el = $('tokens').children[i];
+  if (!el) return;
+  let a = 0;
+  if (colorMode === 'prob') { const p = run.recs[i].pRaw; a = p == null ? 0 : 0.04 + 0.71 * p; }
+  else if (sel >= 0 && i <= sel) { const w = attnRow(sel); a = w ? Math.min(0.85, w[i] / Math.max(...w)) * 0.85 : 0; }
+  el.style.setProperty('--a', a.toFixed(3));
+  el.classList.toggle('sel', i === sel);
+}
+function recolor() { if (run) for (let i = 0; i < run.recs.length; i++) colorChip(i); renderLegend(); }
+function attnRow(i) {
+  const at = run.recs[i]?.attn; if (!at) return null;
+  const L = $('layer').value, H = $('head').value, n = at[0][0].length, out = new Float32Array(n);
+  const layers = L === 'avg' ? at.map((_, j) => j) : [+L];
+  for (const l of layers) { const heads = H === 'avg' ? at[l].map((_, j) => j) : [+H]; for (const h of heads) for (let t = 0; t < n; t++) out[t] += at[l][h][t] / (layers.length * heads.length); }
+  return out;
+}
+function renderLegend() {
+  $('legend').innerHTML = !run ? '' : colorMode === 'prob'
+    ? `<span>pravděpodobnost, kterou model tokenu dal: 0<span class="ramp"></span>1</span><span>šedě prompt · rámeček = speciální token · · = mezera</span>`
+    : `<span>attention vybraného tokenu (vrstva ${$('layer').selectedOptions[0]?.text}, hlava ${$('head').selectedOptions[0]?.text}): málo<span class="ramp"></span>nejvíc</span>`;
+}
+function renderStats(ms, made) {
+  if (!run) { $('stats').innerHTML = ''; return; }
+  const gen = run.recs.filter(r => !r.prompt), lp = gen.filter(r => r.pRaw > 0).map(r => Math.log2(r.pRaw));
+  const ppl = lp.length ? 2 ** (-lp.reduce((a, b) => a + b, 0) / lp.length) : null;
+  const tps = ms ? made / (ms / 1000) : run.made ? run.made / (run.tGen / 1000) : null;
+  $('stats').innerHTML = [
+    `prompt <b>${run.nPrompt}</b> tokenů`, `vygenerováno <b>${gen.length}</b>`,
+    tps ? `rychlost <b>${nf(tps, 0)}</b> tok/s` : '',
+    ppl ? `perplexita odpovědi <b>${nf(ppl, 1)}</b>` : '',
+    `kontext <b>${run.cache.pos}</b> / ${run.M.model.T}`,
+  ].filter(Boolean).map(s => `<span>${s}</span>`).join('');
+}
+$('tokens').addEventListener('click', e => { const c = e.target.closest('.chip'); if (c) select(+c.dataset.i); });
+$('tokens').addEventListener('keydown', e => {
+  if (!run || sel < 0) return;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); select(Math.max(0, Math.min(run.recs.length - 1, sel + (e.key === 'ArrowRight' ? 1 : -1)))); $('tokens').children[sel]?.focus(); }
+  if (e.key === 'Enter' && e.target.classList.contains('chip')) select(+e.target.dataset.i);
+});
+for (const [id, m] of [['col-prob', 'prob'], ['col-attn', 'attn']]) $(id).addEventListener('click', () => {
+  colorMode = m; $('col-prob').setAttribute('aria-pressed', String(m === 'prob')); $('col-attn').setAttribute('aria-pressed', String(m === 'attn')); recolor();
+});
+for (const id of ['layer', 'head']) $(id).addEventListener('change', recolor);
+
+/* ---------- inspektor ---------- */
+function select(i) {
+  if (!run || i < 0) return;
+  const prev = sel; sel = i;
+  if (colorMode === 'attn') recolor(); else { colorChip(prev); colorChip(i); }
+  $('insp-panel').hidden = false;
+  const r = run.recs[i], tok = run.M.tok;
+  const rank = r.cands ? r.cands.findIndex(c => c.id === r.id) : -1;
+  $('tok-info').innerHTML = [
+    ['token', `${esc(JSON.stringify(tok.tokenLabel(r.id)))} (id ${r.id})`],
+    ['pozice', `${i} · ${r.prompt ? 'prompt' : 'vygenerovaný'}`],
+    ['p od modelu', r.pRaw == null ? 'první token, nemá předchůdce' : pct(r.pRaw) + (rank >= 0 ? ` · ${rank + 1}. nejpravděpodobnější` : ' · mimo top 12')],
+    ...(r.pFin != null ? [['p po nastavení', `${pct(r.pFin)} · ve výběru ${r.kept} ${r.kept === 1 ? 'token' : r.kept < 5 ? 'tokeny' : 'tokenů'}`]] : []),
+    ...(r.ent != null ? [['entropie', `${nf(r.ent, 2)} bitu`]] : []),
+  ].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  if (!r.cands) { $('cands').innerHTML = ''; $('cand-note').textContent = ''; }
+  else {
+    const mx = Math.max(...r.cands.map(c => Math.max(c.raw, r.prompt ? 0 : c.fin)));
+    $('cands').innerHTML = `<div class="cand head"><span>kandidát</span><span>šedě model · modře po nastavení</span><span class="n">model</span><span class="n">výběr</span></div>` +
+      r.cands.map(c => `<div class="cand${c.id === r.id ? ' chosen' : ''}${r.prompt ? '' : ' pick'}" ${r.prompt ? '' : 'role="button" tabindex="0"'} data-id="${c.id}">
+        <span class="t">${esc(JSON.stringify(tok.tokenLabel(c.id)).slice(1, -1)).replace(/ /g, '·')}</span>
+        <span class="bars"><i class="raw" style="width:${(c.raw / mx * 100).toFixed(1)}%"></i><i class="fin" style="width:${r.prompt ? 0 : (c.fin / mx * 100).toFixed(1)}%"></i></span>
+        <span class="n">${pct(c.raw)}</span><span class="n">${r.prompt ? '–' : pct(c.fin)}</span></div>`).join('');
+    $('cand-note').textContent = r.prompt
+      ? 'Token z promptu: model ho jen čte, ale i tak je vidět, jak moc ho čekal.'
+      : 'Klikni na jiného kandidáta: text se od tohoto místa přegeneruje s ním.';
+  }
+  drawSpark();
+}
+async function branch(id) {
+  if (busy || sel < run.nPrompt) return;
+  const i = sel, r = run.recs[i];
+  run.recs.length = i; run.cache.pos = i;           // zahodíme vše od pozice i; KV cache stačí posunout ukazatel
+  while ($('tokens').children.length > i) $('tokens').lastChild.remove();
+  // rozdělení pro tuto pozici už známe jen pro top kandidáty — víc k zobrazení nepotřebujeme
+  const look = key => new Proxy({}, { get: (_, k) => (r.cands.find(x => x.id === +k) || {})[key] ?? 0 });
+  push({ id, prompt: false, d: { raw: look('raw'), final: look('fin'), entropy: r.ent, kept: r.kept, order: r.cands.map(x => x.id) } });
+  run.recs[i].cands = r.cands;
+  sel = -1;
+  select(i);
+  if (id !== run.M.tok.special.get('<|endoftext|>')) await startRun(true);
+}
+$('cands').addEventListener('click', e => { const c = e.target.closest('.cand.pick'); if (c) branch(+c.dataset.id); });
+$('cands').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('pick')) { e.preventDefault(); branch(+e.target.dataset.id); } });
+
+function drawSpark() {
+  const svg = $('spark'), W = svg.clientWidth || 400, H = 80, pad = 18;
+  const pts = run.recs.map((r, i) => [i, r.ent]).filter(p => p[1] != null);
+  if (pts.length < 2) { svg.innerHTML = ''; return; }
+  const n = run.recs.length, mx = Math.max(1, ...pts.map(p => p[1]));
+  const x = i => pad + (i / Math.max(1, n - 1)) * (W - pad - 4), y = v => H - 14 - (v / mx) * (H - 24);
+  const line = pts.map((p, k) => `${k ? 'L' : 'M'}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join('');
+  const area = `${line}L${x(pts[pts.length - 1][0]).toFixed(1)},${H - 14}L${x(pts[0][0]).toFixed(1)},${H - 14}Z`;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = `<path class="a" d="${area}"/><path class="l" d="${line}"/>` +
+    (sel >= 0 ? `<line class="m" x1="${x(sel)}" x2="${x(sel)}" y1="4" y2="${H - 14}"/>` : '') +
+    `<text x="${pad}" y="${H - 2}">pozice 0</text><text x="${W - 4}" y="${H - 2}" text-anchor="end">${n - 1}</text><text x="${pad}" y="10">${nf(mx, 1)} bitu</text>` +
+    `<line x1="${x(run.nPrompt - 0.5)}" x2="${x(run.nPrompt - 0.5)}" y1="4" y2="${H - 14}" stroke="var(--neutral)" stroke-dasharray="3 3"/>`;
+  svg.onclick = e => { const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * W; select(Math.max(0, Math.min(n - 1, Math.round((px - pad) / (W - pad - 4) * (n - 1))))); };
+}
+new ResizeObserver(() => { if (run && sel >= 0) drawSpark(); }).observe($('spark'));
+
+/* ---------- srovnání modelů ---------- */
+$('cmp').addEventListener('click', async () => {
+  setBusy(true);
+  $('cmp-panel').hidden = false;
+  $('compare').innerHTML = models.map((m, i) => `<div class="cmp"><h3>${esc(m.name)} <span id="cmp-s${i}">čeká…</span></h3><p id="cmp-t${i}"></p></div>`).join('');
+  const o = opts(), maxNew = +$('maxnew').value;
+  for (let i = 0; i < models.length; i++) {
+    const { model, tok } = models[i];
+    const ids = mode === 'chat' && tok.special.has('<|user|>') ? [tok.special.get('<|user|>'), ...tok.encode($('prompt').value), tok.special.get('<|assistant|>')] : tok.encode($('prompt').value);
+    const cache = model.newCache(), rand = mulberry32(+$('seed').value || 0), hist = [...ids], gen = [], lp = [];
+    let logits;
+    for (const id of ids) logits = model.step(id, cache).logits;
+    const eot = tok.special.get('<|endoftext|>');
+    while (gen.length < maxNew && cache.pos < model.T) {
+      const d = sampleDist(logits, o, hist), id = drawFrom(d.final, rand);
+      gen.push(id); hist.push(id); lp.push(Math.log2(Math.max(d.raw[id], 1e-12)));
+      if (id === eot) break;
+      logits = model.step(id, cache).logits;
+      if (gen.length % 4 === 0) { $(`cmp-t${i}`).textContent = tok.decode(gen); await pause(); }
+    }
+    $(`cmp-t${i}`).textContent = tok.decode(gen.filter(t => t !== eot)) || '(prázdná odpověď)';
+    $(`cmp-s${i}`).textContent = `${gen.length} tokenů · perplexita ${nf(2 ** (-lp.reduce((a, b) => a + b, 0) / lp.length), 1)}${gen[gen.length - 1] === eot ? ' · skončil sám' : ' · nedokončeno'}`;
+  }
+  setBusy(false);
+});
+
+setMode('chat'); syncOutputs(); renderModels(); renderLegend();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

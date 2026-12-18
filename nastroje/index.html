@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>Nástroje llm-kurz</title>
+<meta name="claude:search" content="Rozcestník interaktivních nástrojů kurzu llm-kurz o jazykových modelech: hřiště, ve kterém běží vlastní natrénovaný model v prohlížeči a jde nahlédnout do jeho rozhodování, a kalkulačka času, paměti a ceny tréninku na různých grafických kartách.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Interaktivní nástroje kurzu llm-kurz: hřiště s vlastním jazykovým modelem v prohlížeči a kalkulačka tréninku.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400&family=Space+Grotesk:wght@600;700&display=swap">
+<style>
+:root {
+  --bg: #f5f6f8; --surface: #ffffff; --ink: #151a23; --muted: #5a6373; --rule: #dde1e8; --accent: #2753c9; --accent-soft: #e5ecfa; --heat: 39, 83, 201;
+  --f-display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif; --f-body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif; --f-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #0e1116; --surface: #161a22; --ink: #e7eaf0; --muted: #9aa3b2; --rule: #2a303b; --accent: #86a2f4; --accent-soft: #1c2541; --heat: 134, 162, 244; color-scheme: dark; }
+}
+:root[data-theme="dark"] { --bg: #0e1116; --surface: #161a22; --ink: #e7eaf0; --muted: #9aa3b2; --rule: #2a303b; --accent: #86a2f4; --accent-soft: #1c2541; --heat: 134, 162, 244; color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 var(--f-body); overflow-x: clip; font-variant-ligatures: none;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 1040px; margin: 0 auto; padding-block: 2.5rem 4rem; }
+.crumb { font-size: 0.85rem; color: var(--muted); }
+.crumb a, a { color: var(--accent); }
+h1 { font: 700 clamp(2.2rem, 5vw, 3.2rem)/1.05 var(--f-display); margin: 0.4rem 0 0.6rem; letter-spacing: -0.02em; }
+.lede { color: var(--muted); max-width: 44rem; margin: 0 0 2rem; font-size: 1.05rem; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.25rem; }
+.card { display: grid; grid-template-rows: auto auto 1fr auto; gap: 0.6rem; background: var(--surface); border: 1px solid var(--rule); border-radius: 14px; padding: 1.25rem; color: var(--ink); text-decoration: none; }
+.card:hover, .card:focus-visible { border-color: var(--accent); outline: none; box-shadow: 0 0 0 1px var(--accent); }
+.card h2 { font: 600 1.4rem/1.1 var(--f-display); margin: 0; }
+.card p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+.card .go { color: var(--accent); font-weight: 600; font-size: 0.92rem; }
+.pic { border-radius: 10px; background: var(--bg); border: 1px solid var(--rule); padding: 0.9rem; min-height: 150px; display: grid; align-content: center; gap: 0.5rem; }
+.toks { font-family: var(--f-mono); font-size: 0.82rem; display: flex; flex-wrap: wrap; gap: 3px; }
+.toks span { padding: 0 0.3rem; border-radius: 4px; background: rgba(var(--heat), var(--a)); white-space: pre; }
+.toks span.sel { box-shadow: 0 0 0 1.5px var(--ink); }
+.cands { display: grid; gap: 4px; font-family: var(--f-mono); font-size: 0.75rem; color: var(--muted); }
+.cands div { display: grid; grid-template-columns: 4.5rem 1fr 2.8rem; gap: 0.5rem; align-items: center; }
+.cands i { display: block; height: 6px; border-radius: 3px; background: var(--accent); }
+.rows { display: grid; gap: 6px; font-size: 0.78rem; color: var(--muted); }
+.rows div { display: grid; grid-template-columns: 5.5rem 1fr 3.5rem; gap: 0.5rem; align-items: center; }
+.rows i { display: block; height: 10px; border-radius: 3px; background: var(--accent); }
+.rows i.no { background: repeating-linear-gradient(45deg, var(--muted) 0 3px, transparent 3px 6px); opacity: 0.6; }
+.rows b { font-family: var(--f-mono); font-weight: 400; text-align: right; color: var(--ink); }
+footer { margin-top: 2.5rem; font-size: 0.85rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="crumb"><a href="../02_moderni_llm.html">llm-kurz · lekce 2</a> · nástroje</div>
+  <h1>Nástroje k lekci 2</h1>
+  <p class="lede">Dvě interaktivní stránky, se kterými si můžeš vlastní model osahat: jedna ho spustí přímo v prohlížeči a ukáže, jak se rozhoduje, druhá spočítá, kolik by stál trénink větších modelů.</p>
+
+  <div class="cards">
+    <a class="card" href="hriste.html">
+      <div class="pic" aria-hidden="true">
+        <div class="toks"><span style="--a:.10">Praha</span><span style="--a:.45">·je</span><span style="--a:.62">·hlavní</span><span class="sel" style="--a:.30">·město</span><span style="--a:.7">·České</span><span style="--a:.55">·republiky</span></div>
+        <div class="cands"><div><span>·město</span><i style="width:72%"></i><span>41 %</span></div><div><span>·a</span><i style="width:30%"></i><span>17 %</span></div><div><span>·i</span><i style="width:16%"></i><span>9 %</span></div></div>
+      </div>
+      <h2>Hřiště s modelem</h2>
+      <p>Načti model z lekce 2 a sleduj generování token po tokenu: kandidáty a jejich pravděpodobnosti, entropii, attention a vliv teploty, top-p či penalizace opakování. Porovnej base, SFT a RL model na stejném promptu. Model běží lokálně v prohlížeči.</p>
+      <span class="go">Otevřít hřiště →</span>
+    </a>
+    <a class="card" href="kalkulacka.html">
+      <div class="pic" aria-hidden="true">
+        <div class="rows">
+          <div><span>RTX 4090</span><i style="width:38%"></i><b>15 dní</b></div>
+          <div><span>RTX 3090</span><i style="width:62%"></i><b>35 dní</b></div>
+          <div><span>RTX 3060</span><i class="no" style="width:88%"></i><b>98 dní</b></div>
+        </div>
+      </div>
+      <h2>Kalkulačka tréninku</h2>
+      <p>Zvol model, množství dat, úlohu (pretrain, doladění, LoRA, QLoRA, inference) a grafickou kartu. Spočítá čas, potřebnou paměť, elektřinu a cenu v cloudu a srovná běžné karty od RTX 3060 po H100.</p>
+      <span class="go">Otevřít kalkulačku →</span>
+    </a>
+  </div>
+  <footer>Ilustrace na kartách jsou ukázkové. Kód: <a href="https://github.com/phtepic/llm-kurz/tree/main/nastroje">github.com/phtepic/llm-kurz/nastroje</a></footer>
+</div>
+</body>
+</html>

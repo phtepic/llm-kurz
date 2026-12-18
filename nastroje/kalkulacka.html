@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>Kalkulačka tréninku</title>
+<meta name="claude:search" content="Kalkulačka pro trénink a doladění jazykových modelů z kurzu llm-kurz. Zvolíš velikost modelu, množství dat, úlohu (pretrain, doladění, LoRA, QLoRA, inference) a grafickou kartu a spočítá čas tréninku, potřebnou paměť GPU, spotřebu elektřiny, cenu v cloudu a poměr podle Chinchilly. Srovná i běžné karty od RTX 3060 po H100.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: zadání vlevo (320px), výsledky vpravo: hlavní čísla → srovnání karet → rozpad paměti → vzorce. */
+:root {
+  --bg: #f5f6f8; --surface: #ffffff; --ink: #151a23; --muted: #5a6373; --rule: #dde1e8; --code-bg: #eceff4;
+  --accent: #2753c9; --accent-soft: #e5ecfa; --ok: #1d7a3a; --bad: #c0262d; --neutral: #a3abb8;
+  --c1: #257de0; --c2: #f47230; --c3: #00b894; --c4: #f2a600; --c5: #ee7fac; --c6: #6a4ce2;
+  --f-display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --f-body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1116; --surface: #161a22; --ink: #e7eaf0; --muted: #9aa3b2; --rule: #2a303b; --code-bg: #1d222c;
+    --accent: #86a2f4; --accent-soft: #1c2541; --ok: #4cc16e; --bad: #ff7a7f; --neutral: #5d6676;
+    --c1: #338ced; --c2: #e76624; --c3: #00a888; --c4: #d28e05; --c5: #e24d8b; --c6: #9887ef; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1116; --surface: #161a22; --ink: #e7eaf0; --muted: #9aa3b2; --rule: #2a303b; --code-bg: #1d222c;
+  --accent: #86a2f4; --accent-soft: #1c2541; --ok: #4cc16e; --bad: #ff7a7f; --neutral: #5d6676;
+  --c1: #338ced; --c2: #e76624; --c3: #00a888; --c4: #d28e05; --c5: #e24d8b; --c6: #9887ef; color-scheme: dark;
+}
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 var(--f-body); overflow-x: clip; font-variant-ligatures: none;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 2rem 4rem; }
+header { display: grid; gap: 0.4rem; margin-bottom: 1.5rem; }
+.top { display: flex; justify-content: space-between; gap: 0.5rem 1rem; flex-wrap: wrap; align-items: center; }
+.crumb { font-size: 0.85rem; color: var(--muted); }
+.crumb a { color: var(--accent); }
+h1 { font: 700 clamp(2rem, 4vw, 2.8rem)/1.05 var(--f-display); margin: 0; letter-spacing: -0.02em; }
+h2 { font: 600 1.05rem/1.2 var(--f-display); margin: 0 0 0.6rem; }
+h3 { font: 600 0.9rem var(--f-display); margin: 1rem 0 0.3rem; color: var(--muted); }
+.lede { color: var(--muted); max-width: 60rem; margin: 0; }
+.grid { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 1rem; }
+aside { display: grid; gap: 1rem; }
+main { display: grid; gap: 1rem; }
+.f { display: grid; gap: 0.2rem; margin-top: 0.6rem; font-size: 0.86rem; color: var(--muted); }
+.f2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 0.6rem; }
+.f3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 0.6rem; }
+select, input[type=number] { font: 16px var(--f-body); color: var(--ink); background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 0.4rem 0.55rem; width: 100%; min-height: 40px; }
+input[type=range] { width: 100%; accent-color: var(--accent); height: 28px; }
+.chk { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.6rem; font-size: 0.88rem; }
+.chk input { width: 18px; height: 18px; accent-color: var(--accent); }
+.unit { display: grid; grid-template-columns: minmax(0, 1fr) 6.5rem; gap: 0.4rem; }
+.hint { font-size: 0.78rem; color: var(--muted); margin: 0.2rem 0 0; }
+select:focus-visible, input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seg { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.seg button { font: 500 0.85rem var(--f-body); min-height: 36px; padding: 0.3rem 0.7rem; border-radius: 8px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--surface); }
+.nparams { margin-top: 0.7rem; font-size: 0.88rem; }
+.nparams b { font: 600 1.2rem var(--f-display); }
+.figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1px; background: var(--rule); border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; }
+.fig { background: var(--surface); padding: 0.9rem 1rem; display: grid; gap: 0.15rem; align-content: start; }
+.fig span { font-size: 0.8rem; color: var(--muted); }
+.fig b { font: 600 1.7rem/1.1 var(--f-display); font-variant-numeric: tabular-nums; }
+.fig small { font-size: 0.8rem; color: var(--muted); }
+.pill { display: inline-block; font: 600 0.75rem var(--f-body); padding: 0.1rem 0.5rem; border-radius: 999px; }
+.pill.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+.pill.bad { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
+.verdict { font-size: 0.95rem; margin: 0; }
+.bars { display: grid; gap: 0.35rem; }
+.bar { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) 7.5rem; gap: 0.6rem; align-items: center; font-size: 0.85rem; padding: 0.15rem 0.3rem; border-radius: 6px; }
+.bar.cur { background: var(--accent-soft); }
+.bar .track { height: 14px; border-radius: 4px; background: var(--code-bg); overflow: hidden; }
+.bar .fill { height: 100%; border-radius: 0 4px 4px 0; background: var(--accent); }
+.bar .fill.no { background: repeating-linear-gradient(45deg, var(--neutral) 0 4px, transparent 4px 8px); }
+.bar .v { text-align: right; font-family: var(--f-mono); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.bar .v em { font-style: normal; color: var(--bad); }
+.stack { display: flex; height: 26px; border-radius: 6px; overflow: hidden; background: var(--code-bg); gap: 2px; }
+.stack i { display: block; height: 100%; min-width: 2px; }
+.leg { display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; font-size: 0.82rem; color: var(--muted); margin-top: 0.6rem; }
+.leg i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 0.35rem; vertical-align: -1px; }
+.leg b { color: var(--ink); font-family: var(--f-mono); font-weight: 500; }
+.vram-line { position: relative; height: 0; }
+table { border-collapse: collapse; width: 100%; font-size: 0.86rem; }
+td, th { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: 0.78rem; }
+td.n { text-align: right; font-family: var(--f-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.scroll { overflow-x: auto; }
+code { font-family: var(--f-mono); font-size: 0.85em; background: var(--code-bg); padding: 0.05em 0.35em; border-radius: 4px; overflow-wrap: anywhere; }
+.note { font-size: 0.82rem; color: var(--muted); }
+details summary { cursor: pointer; font: 600 0.95rem var(--f-display); }
+details ul { margin: 0.5rem 0 0; padding-left: 1.2rem; font-size: 0.88rem; display: grid; gap: 0.3rem; }
+@media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 520px) { .bar { grid-template-columns: 6.5rem minmax(0, 1fr) 6rem; } .fig:last-child:nth-child(odd) { grid-column: 1 / -1; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="top">
+    <div class="crumb"><a href="../02_moderni_llm.html">llm-kurz · lekce 2</a> · <a href="index.html">nástroje</a></div>
+    <div class="crumb"><a href="hriste.html">Hřiště s modelem →</a></div>
+  </div>
+  <h1>Kalkulačka tréninku</h1>
+  <p class="lede">Kolik času, paměti a elektřiny spotřebuje trénink nebo doladění jazykového modelu na konkrétní grafické kartě. Počítá se stejnými vzorci jako lekce 2: výpočet ≈ 6 · parametry · tokeny, paměť podle optimalizátoru a aktivací. Jde o odhady, skutečnost se liší o desítky procent.</p>
+</header>
+
+<div class="grid">
+<aside>
+  <section class="panel" aria-labelledby="h-model">
+    <h2 id="h-model">Model</h2>
+    <label class="f" for="preset">předvolba<select id="preset"></select></label>
+    <div class="f3">
+      <label class="f" for="L">vrstvy<input type="number" id="L" min="1" step="1"></label>
+      <label class="f" for="C">šířka C<input type="number" id="C" min="8" step="8"></label>
+      <label class="f" for="F">FFN<input type="number" id="F" min="8" step="8"></label>
+      <label class="f" for="nh">Q hlavy<input type="number" id="nh" min="1" step="1"></label>
+      <label class="f" for="nkv">KV hlavy<input type="number" id="nkv" min="1" step="1"></label>
+      <label class="f" for="hd">dim. hlavy<input type="number" id="hd" min="8" step="8"></label>
+    </div>
+    <div class="f2">
+      <label class="f" for="V">slovník V<input type="number" id="V" min="2" step="1"></label>
+      <label class="f" for="T">kontext T<input type="number" id="T" min="16" step="16"></label>
+    </div>
+    <label class="chk" for="tied"><input type="checkbox" id="tied"> sdílené váhy embeddingu a výstupu</label>
+    <div class="nparams" id="nparams"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-task">
+    <h2 id="h-task">Úloha</h2>
+    <div class="seg" role="group" aria-label="Úloha" id="task">
+      <button type="button" data-t="pre">Pretrain</button>
+      <button type="button" data-t="full">Plné doladění</button>
+      <button type="button" data-t="lora">LoRA</button>
+      <button type="button" data-t="qlora">QLoRA</button>
+      <button type="button" data-t="inf">Inference</button>
+    </div>
+    <div id="train-fields">
+      <label class="f" for="D">tokenů tréninku (včetně epoch)
+        <span class="unit"><input type="number" id="D" min="0" step="any"><select id="Du" aria-label="jednotka"><option value="1000000">milionů</option><option value="1000000000">miliard</option></select></span>
+      </label>
+      <div class="f2">
+        <label class="f" for="mb">micro-batch<input type="number" id="mb" min="1" step="1"></label>
+        <label class="f" for="opt">optimalizátor<select id="opt"><option value="adamw">AdamW</option><option value="muon">Muon + AdamW</option><option value="adam8">AdamW 8bit</option></select></label>
+      </div>
+      <label class="chk" for="ckpt"><input type="checkbox" id="ckpt"> gradient checkpointing (méně paměti, ~30 % pomalejší)</label>
+      <label class="f" for="rank" id="rank-f">LoRA rank r<input type="number" id="rank" min="1" step="1" value="16"></label>
+    </div>
+    <div id="inf-fields" hidden>
+      <div class="f2">
+        <label class="f" for="quant">váhy<select id="quant"><option value="2">fp16 / bf16</option><option value="1.06">Q8</option><option value="0.6">Q4_K_M</option></select></label>
+        <label class="f" for="ib">souběžných dotazů<input type="number" id="ib" min="1" step="1" value="1"></label>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-hw">
+    <h2 id="h-hw">Hardware</h2>
+    <label class="f" for="gpu">grafická karta<select id="gpu"></select></label>
+    <div class="f3">
+      <label class="f" for="tf">TFLOPS<input type="number" id="tf" min="0.1" step="any"></label>
+      <label class="f" for="vram">VRAM GB<input type="number" id="vram" min="1" step="any"></label>
+      <label class="f" for="watt">příkon W<input type="number" id="watt" min="1" step="any"></label>
+    </div>
+    <div class="f2">
+      <label class="f" for="ngpu">počet karet<input type="number" id="ngpu" min="1" max="64" step="1" value="1"></label>
+      <label class="f" for="mfu">využití (MFU) %<input type="number" id="mfu" min="1" max="80" step="1" value="30"></label>
+    </div>
+    <p class="hint">MFU = kolik z teoretického výkonu karty trénink skutečně využije. Velké modely 35–50 %, malé méně; lekce 1 naměřila na T4 14–16 %.</p>
+    <div class="f2">
+      <label class="f" for="kwh">elektřina Kč/kWh<input type="number" id="kwh" min="0" step="0.1" value="6"></label>
+      <label class="f" for="usd">cloud $/h za kartu<input type="number" id="usd" min="0" step="0.05"></label>
+    </div>
+    <p class="hint">TFLOPS = výkon tensor jader ve fp16/bf16 bez sparsity. Hodnoty karet i cen v cloudu jsou orientační, přepiš je podle skutečnosti.</p>
+  </section>
+</aside>
+
+<main>
+  <section class="figs" id="figs" aria-live="polite"></section>
+  <section class="panel"><p class="verdict" id="verdict"></p></section>
+
+  <section class="panel" aria-labelledby="h-cmp">
+    <h2 id="h-cmp">Stejná úloha na různých kartách</h2>
+    <div class="bars" id="cmp"></div>
+    <p class="note" id="cmp-note"></p>
+  </section>
+
+  <section class="panel" aria-labelledby="h-mem">
+    <h2 id="h-mem">Kam se dívá paměť grafiky</h2>
+    <div class="stack" id="stack" role="img"></div>
+    <div class="leg" id="leg"></div>
+    <p class="note" id="mem-note"></p>
+  </section>
+
+  <section class="panel" aria-labelledby="h-par">
+    <h2 id="h-par">Rozpad parametrů a výpočtu</h2>
+    <div class="scroll"><table id="ptab"></table></div>
+  </section>
+
+  <section class="panel">
+    <details>
+      <summary>Jak se to počítá</summary>
+      <ul>
+        <li><b>Parametry:</b> embedding V·C (u nesdílených vah dvakrát), v každé vrstvě attention C·(n<sub>h</sub>d<sub>h</sub>) + 2·C·(n<sub>kv</sub>d<sub>h</sub>) + (n<sub>h</sub>d<sub>h</sub>)·C a SwiGLU 3·C·F, plus normy.</li>
+        <li><b>Výpočet na token:</b> trénink 6N (dopředný průchod 2N, zpětný 4N) plus attention 12·L·(n<sub>h</sub>d<sub>h</sub>)·T. U LoRA a QLoRA se nepočítají gradienty vah, zhruba 4N. Inference 2N. Vstupní embedding je jen vyhledání v tabulce, do N pro výpočet ho nepočítáme.</li>
+        <li><b>Čas</b> = tokeny × FLOP na token / (karty × TFLOPS × MFU), u více karet s 90% účinností.</li>
+        <li><b>Paměť tréninku:</b> váhy, gradienty a stav optimalizátoru na parametr: AdamW 16 B (fp32 váhy 4 + gradienty 4 + dva momenty 8), Muon 12 B, AdamW 8bit 10 B. LoRA: zmražené váhy 2 B (QLoRA ~0,55 B) a 16 B na parametr adaptéru. Aktivace ~34·C bajtů na token a vrstvu (Korthikanti et al. 2022, s FlashAttention); s checkpointingem jen 2·C plus jedna vrstva. Logity ≈ 6 B na token a položku slovníku. Režie CUDA ~0,8 GB.</li>
+        <li><b>Inference:</b> váhy podle kvantizace + KV cache 2·L·n<sub>kv</sub>·d<sub>h</sub>·T čísel fp16 na dotaz. Rychlost generování je omezená propustností paměti: každý token musí přečíst všechny váhy, takže tokeny/s ≈ 0,7 × propustnost / velikost vah.</li>
+        <li><b>Chinchilla:</b> výpočetně optimální poměr je ~20 tokenů na parametr. Malé modely pro nasazení se dnes trénují na mnohem víc (Qwen3 0.6B ~60 000 tokenů na parametr), protože levnější inference vyváží dražší trénink.</li>
+      </ul>
+    </details>
+  </section>
+</main>
+</div>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const nf = (v, d = 0) => v.toLocaleString('cs-CZ', { minimumFractionDigits: d, maximumFractionDigits: d });
+const big = v => v >= 1e9 ? nf(v / 1e9, v >= 1e10 ? 0 : 1) + ' mld.' : v >= 1e6 ? nf(v / 1e6, v >= 1e8 ? 0 : 1) + ' M' : nf(v);
+const gb = b => b >= 1e9 ? nf(b / 1e9, b >= 1e10 ? 0 : 1) + ' GB' : nf(b / 1e6, 0) + ' MB';
+const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+const flop = v => { const e = Math.floor(Math.log10(v)), m = v / 10 ** e; return `${nf(m, 1)}·10${String(e).split('').map(d => SUP[d]).join('')} FLOP`; };
+const dur = s => s < 90 ? nf(s, 0) + ' s' : s < 5400 ? nf(s / 60, 0) + ' min' : s < 172800 ? nf(s / 3600, s < 36000 ? 1 : 0) + ' h' : s < 3 * 365 * 86400 ? nf(s / 86400, s < 864000 ? 1 : 0) + ' dní' : nf(s / (365 * 86400), 1) + ' let';
+
+const PRESETS = [
+  { name: 'Lekce 2 (náš model)', L: 8, C: 384, F: 1024, nh: 6, nkv: 2, hd: 64, V: 8192, T: 512, tied: true, D: 82, Du: 1e6, mb: 32 },
+  { name: 'Vlastní malý (~125 M)', L: 16, C: 768, F: 2048, nh: 12, nkv: 4, hd: 64, V: 32768, T: 1024, tied: true, D: 10, Du: 1e9, mb: 16 },
+  { name: 'Vlastní střední (~300 M)', L: 24, C: 1024, F: 2816, nh: 16, nkv: 4, hd: 64, V: 32768, T: 1024, tied: true, D: 30, Du: 1e9, mb: 8 },
+  { name: 'Qwen3 0.6B', L: 28, C: 1024, F: 3072, nh: 16, nkv: 8, hd: 128, V: 151936, T: 2048, tied: true, D: 20, Du: 1e6, mb: 4 },
+  { name: 'Qwen3 1.7B', L: 28, C: 2048, F: 6144, nh: 16, nkv: 8, hd: 128, V: 151936, T: 2048, tied: true, D: 20, Du: 1e6, mb: 2 },
+  { name: 'Qwen3 4B', L: 36, C: 2560, F: 9728, nh: 32, nkv: 8, hd: 128, V: 151936, T: 2048, tied: true, D: 20, Du: 1e6, mb: 1 },
+  { name: 'Llama 3.1 8B', L: 32, C: 4096, F: 14336, nh: 32, nkv: 8, hd: 128, V: 128256, T: 2048, tied: false, D: 20, Du: 1e6, mb: 1 },
+];
+// TFLOPS: tensor jádra fp16/bf16 s fp32 akumulací, bez sparsity. bw = propustnost paměti GB/s. usd = orientační cena cloudu za hodinu.
+const GPUS = [
+  { name: 'Tesla T4 (Colab zdarma)', tf: 65, vram: 16, w: 70, bw: 320, usd: 0 },
+  { name: 'RTX 3060 12 GB', tf: 25, vram: 12, w: 170, bw: 360, usd: 0.1 },
+  { name: 'RTX 4060 Ti 16 GB', tf: 44, vram: 16, w: 165, bw: 288, usd: 0.15 },
+  { name: 'RTX 4070 12 GB', tf: 58, vram: 12, w: 200, bw: 504, usd: 0.15 },
+  { name: 'RTX 3090 24 GB', tf: 71, vram: 24, w: 350, bw: 936, usd: 0.25 },
+  { name: 'RTX 4090 24 GB', tf: 165, vram: 24, w: 450, bw: 1008, usd: 0.4 },
+  { name: 'RTX 5090 32 GB', tf: 209, vram: 32, w: 575, bw: 1792, usd: 0.7 },
+  { name: 'NVIDIA L4 24 GB', tf: 121, vram: 24, w: 72, bw: 300, usd: 0.7 },
+  { name: 'A100 80 GB', tf: 312, vram: 80, w: 400, bw: 2039, usd: 1.5 },
+  { name: 'H100 SXM 80 GB', tf: 989, vram: 80, w: 700, bw: 3350, usd: 2.5 },
+  { name: 'MacBook Air M3 16 GB (MLX)', tf: 7, vram: 10, w: 20, bw: 100, usd: 0 },
+];
+let task = 'pre';
+
+$('preset').innerHTML = PRESETS.map((p, i) => `<option value="${i}">${p.name}</option>`).join('') + '<option value="-1">vlastní</option>';
+$('gpu').innerHTML = GPUS.map((g, i) => `<option value="${i}">${g.name}</option>`).join('');
+const FIELDS = ['L', 'C', 'F', 'nh', 'nkv', 'hd', 'V', 'T'];
+function applyPreset(i) {
+  const p = PRESETS[i]; if (!p) return;
+  for (const k of FIELDS) $(k).value = p[k];
+  $('tied').checked = p.tied; $('D').value = p.D; $('Du').value = String(p.Du); $('mb').value = p.mb;
+}
+function applyGpu(i) { const g = GPUS[i]; $('tf').value = g.tf; $('vram').value = g.vram; $('watt').value = g.w; $('usd').value = g.usd; }
+$('preset').addEventListener('change', () => { applyPreset(+$('preset').value); calc(); });
+$('gpu').addEventListener('change', () => { applyGpu(+$('gpu').value); calc(); });
+for (const k of FIELDS) $(k).addEventListener('input', () => { $('preset').value = '-1'; });
+$('task').addEventListener('click', e => { const t = e.target.dataset?.t; if (t) { task = t; calc(); } });
+document.addEventListener('input', e => { if (e.target.id !== 'preset' && e.target.id !== 'gpu') calc(); });
+document.addEventListener('change', e => { if (['tied', 'ckpt', 'opt', 'Du', 'quant'].includes(e.target.id)) calc(); });
+
+function params(m) {
+  const attn = m.C * m.nh * m.hd + 2 * m.C * m.nkv * m.hd + m.nh * m.hd * m.C, mlp = 3 * m.C * m.F, norms = 2 * m.C + 2 * m.hd;
+  const emb = m.V * m.C, head = m.tied ? 0 : m.V * m.C;
+  const total = emb + head + m.L * (attn + mlp + norms) + m.C;
+  const lora = r => r * m.L * ((m.C + m.nh * m.hd) * 2 + (m.C + m.nkv * m.hd) * 2 + 3 * (m.C + m.F));
+  return { attn: attn * m.L, mlp: mlp * m.L, norms: norms * m.L + m.C, emb, head, total, matmul: total - (m.tied ? 0 : emb), lora };
+}
+function estimate(m, P, g, o) {
+  const T = m.T, attnF = 12 * m.L * m.nh * m.hd * T;
+  if (task === 'inf') {
+    const w = P.total * o.quant, kv = 2 * m.L * m.nkv * m.hd * T * 2 * o.ib, over = 0.5e9;
+    const tps = 0.7 * g.bw * 1e9 / w;
+    return { mem: { 'váhy': w, 'KV cache': kv, 'režie': over }, memTotal: w + kv + over, tps, flopsTok: 2 * P.matmul };
+  }
+  const lora = task === 'lora' || task === 'qlora';
+  const flopsTok = (lora ? 4 * P.matmul : 6 * P.matmul) + (lora ? attnF * 2 / 3 : attnF);
+  const ck = o.ckpt ? 1.33 : 1;
+  const C = o.D * flopsTok * ck;
+  const eff = o.ngpu > 1 ? 0.9 : 1;
+  const secs = C / (o.ngpu * eff * g.tf * 1e12 * o.mfu);
+  const tokB = o.mb * T;
+  const act = o.ckpt ? 2 * m.C * tokB * m.L + 34 * m.C * tokB : 34 * m.C * tokB * m.L;
+  const logits = 6 * tokB * m.V;
+  let mem;
+  if (lora) {
+    const Pl = P.lora(o.rank);
+    mem = { 'váhy': P.total * (task === 'qlora' ? 0.55 : 2), 'adaptér + optimalizátor': Pl * 16, 'aktivace': act, 'logity': logits, 'režie': 0.8e9 };
+  } else {
+    const ob = { adamw: 8, muon: 4, adam8: 2 }[o.opt];
+    mem = { 'váhy': P.total * 4, 'gradienty': P.total * 4, 'optimalizátor': P.total * ob, 'aktivace': act, 'logity': logits, 'režie': 0.8e9 };
+  }
+  return { mem, memTotal: Object.values(mem).reduce((a, b) => a + b, 0), secs, C, flopsTok };
+}
+function read() {
+  const m = { L: +$('L').value, C: +$('C').value, F: +$('F').value, nh: +$('nh').value, nkv: +$('nkv').value, hd: +$('hd').value, V: +$('V').value, T: +$('T').value, tied: $('tied').checked };
+  const g = { name: GPUS[+$('gpu').value].name, tf: +$('tf').value, vram: +$('vram').value, w: +$('watt').value, bw: GPUS[+$('gpu').value].bw, usd: +$('usd').value };
+  const o = { D: +$('D').value * +$('Du').value, mb: Math.max(1, +$('mb').value), opt: $('opt').value, ckpt: $('ckpt').checked, rank: Math.max(1, +$('rank').value),
+    quant: +$('quant').value, ib: Math.max(1, +$('ib').value), ngpu: Math.max(1, +$('ngpu').value), mfu: Math.max(1, +$('mfu').value) / 100, kwh: +$('kwh').value };
+  return { m, g, o };
+}
+const COLORS = ['--c1', '--c2', '--c3', '--c4', '--c5', '--c6'];
+
+function calc() {
+  for (const b of $('task').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.t === task));
+  $('train-fields').hidden = task === 'inf'; $('inf-fields').hidden = task !== 'inf';
+  $('rank-f').hidden = !(task === 'lora' || task === 'qlora');
+  $('opt').disabled = task === 'lora' || task === 'qlora';
+  const { m, g, o } = read();
+  if (FIELDS.some(k => !(m[k] > 0))) return;
+  const P = params(m), e = estimate(m, P, g, o);
+  const fits = e.memTotal <= g.vram * 1e9;
+  $('nparams').innerHTML = `<b>${big(P.total)}</b> parametrů${task === 'lora' || task === 'qlora' ? ` · adaptér LoRA ${big(P.lora(o.rank))} (${nf(P.lora(o.rank) / P.total * 100, 2)} %)` : ''}`;
+
+  const memFig = `<div class="fig"><span>paměť grafiky</span><b>${gb(e.memTotal)}</b><small>z ${nf(g.vram, 0)} GB · <span class="pill ${fits ? 'ok' : 'bad'}">${fits ? 'vejde se' : 'nevejde se'}</span></small></div>`;
+  if (task === 'inf') {
+    $('figs').innerHTML = memFig +
+      `<div class="fig"><span>rychlost generování</span><b>${nf(Math.min(e.tps, 5000), 0)} tok/s</b><small>odhad pro jeden dotaz</small></div>` +
+      `<div class="fig"><span>velikost souboru modelu</span><b>${gb(P.total * o.quant)}</b><small>${$('quant').selectedOptions[0].text}</small></div>` +
+      `<div class="fig"><span>výpočet na token</span><b>${flop(e.flopsTok).replace(' FLOP', '')}</b><small>FLOP (2N)</small></div>`;
+    $('verdict').innerHTML = fits
+      ? `Na kartě ${g.name} model poběží: zabere ${gb(e.memTotal)} a generovat bude zhruba ${nf(Math.min(e.tps, 5000), 0)} tokenů za sekundu.`
+      : `Na kartu ${g.name} se model nevejde (${gb(e.memTotal)} > ${nf(g.vram, 0)} GB). Zkus silnější kvantizaci nebo kratší kontext.`;
+  } else {
+    const kWh = e.secs / 3600 * (g.w * o.ngpu + 100) / 1000, cloud = e.secs / 3600 * o.ngpu * g.usd;
+    const ratio = o.D / P.total, nOpt = Math.sqrt(e.C / 120);
+    $('figs').innerHTML =
+      `<div class="fig"><span>čas tréninku</span><b>${dur(e.secs)}</b><small>${o.ngpu > 1 ? o.ngpu + ' karty · ' : ''}${flop(e.C)}</small></div>` + memFig +
+      `<div class="fig"><span>elektřina</span><b>${nf(kWh, kWh < 10 ? 1 : 0)} kWh</b><small>≈ ${nf(kWh * o.kwh, 0)} Kč</small></div>` +
+      (g.usd > 0 ? `<div class="fig"><span>v cloudu</span><b>$${nf(cloud, cloud < 10 ? 2 : 0)}</b><small>${nf(g.usd, 2)} $/h za kartu</small></div>` : '') +
+      (task === 'pre' ? `<div class="fig"><span>tokenů na parametr</span><b>${nf(ratio, ratio < 10 ? 1 : 0)}</b><small>Chinchilla ≈ 20 · optimum pro tento výpočet ${big(nOpt)} param.</small></div>` : '');
+    const tips = [];
+    if (!fits) {
+      if (!o.ckpt) tips.push('zapni gradient checkpointing');
+      if (o.mb > 1) tips.push('zmenši micro-batch a dorovnej ho akumulací gradientů');
+      if (task === 'full' || task === 'pre') tips.push('pro doladění použij LoRA nebo QLoRA');
+    }
+    $('verdict').innerHTML = (fits ? `Na kartě ${g.name} to proběhne zhruba za <b>${dur(e.secs)}</b> a vejde se do paměti.` :
+      `Do ${nf(g.vram, 0)} GB karty ${g.name} se to nevejde (potřeba ${gb(e.memTotal)}).${tips.length ? ' Pomůže: ' + tips.join(', ') + '.' : ''}`) +
+      (task === 'pre' && ratio < 5 ? ' Model je vzhledem k počtu parametrů výrazně podtrénovaný.' : '');
+  }
+
+  // srovnání karet
+  const rows = GPUS.map((G, i) => {
+    const gg = { ...G, tf: G.tf, w: G.w };
+    const ee = estimate(m, P, gg, { ...o, ngpu: 1 });
+    return { i, name: G.name, val: task === 'inf' ? Math.min(ee.tps, 5000) : ee.secs, fit: ee.memTotal <= G.vram * 1e9 };
+  });
+  const sorted = rows.slice().sort((a, b) => task === 'inf' ? b.val - a.val : a.val - b.val);
+  const scale = task === 'inf' ? Math.max(...rows.map(r => r.val)) : Math.log10(Math.max(...rows.map(r => r.val)) * 1.2);
+  const minLog = task === 'inf' ? 0 : Math.log10(Math.min(...rows.map(r => r.val)) / 3);
+  $('cmp').innerHTML = sorted.map(r => {
+    const w = task === 'inf' ? r.val / scale * 100 : (Math.log10(r.val) - minLog) / (scale - minLog) * 100;
+    return `<div class="bar${r.i === +$('gpu').value ? ' cur' : ''}"><span>${r.name}</span><span class="track"><span class="fill${r.fit ? '' : ' no'}" style="display:block;width:${Math.max(2, w).toFixed(1)}%"></span></span>` +
+      `<span class="v">${task === 'inf' ? nf(r.val, 0) + ' tok/s' : dur(r.val)}${r.fit ? '' : ' <em>nevejde</em>'}</span></div>`;
+  }).join('');
+  $('cmp-note').textContent = task === 'inf'
+    ? 'Rychlost generování jednoho dotazu, seřazeno od nejrychlejší. Šrafované karty model neudrží v paměti.'
+    : `Jedna karta, stejné MFU (${nf(o.mfu * 100, 0)} %), logaritmická délka pruhů. Šrafované karty úlohu nepojmou do paměti s aktuálním nastavením.`;
+
+  // paměť
+  const ent = Object.entries(e.mem), tot = Math.max(e.memTotal, g.vram * 1e9);
+  $('stack').innerHTML = ent.map(([k, v], i) => `<i style="width:${(v / tot * 100).toFixed(2)}%;background:var(${COLORS[i]})" title="${k}: ${gb(v)}"></i>`).join('');
+  $('stack').setAttribute('aria-label', 'Rozpad paměti: ' + ent.map(([k, v]) => `${k} ${gb(v)}`).join(', '));
+  $('leg').innerHTML = ent.map(([k, v], i) => `<span><i style="background:var(${COLORS[i]})"></i>${k} <b>${gb(v)}</b></span>`).join('') + `<span>pruh = ${fits ? 'kapacita karty ' + nf(g.vram, 0) + ' GB' : 'celková potřeba'}</span>`;
+  $('mem-note').textContent = task === 'inf' ? 'KV cache roste s délkou kontextu a počtem souběžných dotazů.' :
+    task === 'lora' || task === 'qlora' ? 'Zmražené váhy nepotřebují gradienty ani stav optimalizátoru, proto LoRA ušetří většinu paměti.' :
+    'U plného tréninku drží každý parametr i gradient a dva momenty AdamW. Proto se velké modely ladí přes LoRA.';
+
+  // tabulka
+  const tok = task === 'inf' ? 1 : o.D;
+  $('ptab').innerHTML = `<thead><tr><th>část</th><th class="n">parametrů</th><th class="n">podíl</th></tr></thead><tbody>` +
+    [['embedding', P.emb], ...(m.tied ? [] : [['výstupní vrstva', P.head]]), ['attention (všechny vrstvy)', P.attn], ['SwiGLU (všechny vrstvy)', P.mlp], ['normy', P.norms]]
+      .map(([k, v]) => `<tr><td>${k}</td><td class="n">${nf(v)}</td><td class="n">${nf(v / P.total * 100, 1)} %</td></tr>`).join('') +
+    `<tr><td><b>celkem</b></td><td class="n"><b>${nf(P.total)}</b></td><td class="n">100 %</td></tr>` +
+    `<tr><td>výpočet na token</td><td class="n">${flop(e.flopsTok)}</td><td class="n"></td></tr>` +
+    (task === 'inf' ? '' : `<tr><td>výpočet celkem</td><td class="n">${flop(e.C)}</td><td class="n"></td></tr>`) + '</tbody>';
+}
+
+applyPreset(0); applyGpu(0); calc();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
